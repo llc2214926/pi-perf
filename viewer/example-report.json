@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "demo": true,
+  "session": {
+    "id": "demo-local-001",
+    "title": "启动与日常工具调用",
+    "recordedAt": "2026-11-13T08:20:00.000Z",
+    "durationMs": 30000,
+    "piVersion": "1.5.2",
+    "runtime": "Node.js 24.22.2",
+    "platform": "macOS · arm64",
+    "startupBoundary": "到 session_start 处理结束；不代表真实可输入时刻"
+  },
+  "metrics": {
+    "startupMs": 2460,
+    "loopP50Ms": 21,
+    "loopP95Ms": 28,
+    "loopP99Ms": 112,
+    "loopMaxMs": 184,
+    "loopSamples": 1495,
+    "loopResolutionMs": 20,
+    "cpuAveragePercent": 16.8,
+    "coreCpuSampleMs": 602,
+    "gcCpuSampleMs": 150,
+    "unattributedCpuSampleMs": 200,
+    "rssStartMb": 188,
+    "rssEndMb": 224,
+    "gcCount": 8,
+    "gcPauseMs": 31.8
+  },
+  "capture": {
+    "sampleIntervalUs": 10000,
+    "droppedEvents": 0,
+    "overheadStatus": "not-measured",
+    "coverage": [
+      { "name": "启动分段", "status": "partial", "note": "示意部分启动里程碑；未覆盖进程启动前和真实输入就绪时刻。" },
+      { "name": "CPU 样本", "status": "covered", "note": "用于展示来源映射；数值为模拟，采样时间不是精确的 CPU 使用时间。" },
+      { "name": "工具跨度", "status": "covered", "note": "示意开始与结束边界，包含异步等待；不直接等同于主线程阻塞。" },
+      { "name": "扩展回调", "status": "partial", "note": "图中回调为模拟。真实的完整覆盖需要进一步核实版本适配与内部埋点。" },
+      { "name": "采集开销对照", "status": "unavailable", "note": "尚未运行真实探针，也未做开关采集的性能对照。" },
+      { "name": "界面跳动", "status": "excluded", "note": "本期明确不做布局位移、滚动锚点和闪屏诊断。" }
+    ]
+  },
+  "extensions": [
+    {
+      "id": "project-indexer", "name": "project-indexer", "version": "0.8.2", "purpose": "项目索引 · 示例扩展",
+      "source": "<example>/project-indexer/index.ts", "startupMs": 940, "cpuSampleMs": 970,
+      "calls": 18, "wallTotalMs": 2400, "p95Ms": 96, "maxMs": 184,
+      "signal": "attention", "evidence": "sampled",
+      "note": "启动导入较重，运行样本中 rebuildIndex 较突出。先在同一项目、相同缓存条件下复现，不凭排行榜直接禁用扩展。",
+      "hotspots": [
+        { "name": "rebuildIndex", "location": "index.ts:84", "sampleMs": 610 },
+        { "name": "walkWorkspace", "location": "scanner.ts:32", "sampleMs": 240 },
+        { "name": "其余已归因函数", "location": "聚合项", "sampleMs": 120 }
+      ]
+    },
+    {
+      "id": "text-renderer", "name": "text-renderer", "version": "1.2.0", "purpose": "文本处理 · 示例扩展",
+      "source": "<example>/text-renderer/index.ts", "startupMs": 160, "cpuSampleMs": 360,
+      "calls": 482, "wallTotalMs": 820, "p95Ms": 4.2, "maxMs": 84,
+      "signal": "frequent", "evidence": "sampled",
+      "note": "单次回调通常很短，但调用次数多。检查重复处理和缓存失效；这里只演示计算热点，不诊断界面跳动。",
+      "hotspots": [
+        { "name": "normalizeText", "location": "transform.ts:51", "sampleMs": 280 },
+        { "name": "其余已归因函数", "location": "聚合项", "sampleMs": 80 }
+      ]
+    },
+    {
+      "id": "remote-tools", "name": "remote-tools", "version": "2.1.1", "purpose": "远程工具 · 示例扩展",
+      "source": "<example>/remote-tools/index.ts", "startupMs": 130, "cpuSampleMs": 120,
+      "calls": 42, "wallTotalMs": 11360, "p95Ms": 1480, "maxMs": 3120,
+      "signal": "waiting", "evidence": "timed",
+      "note": "墙钟耗时包含远程请求等待。不能拿整个采集窗口的 CPU 样本去推算某一次调用的 CPU 占比，也不能只因工具耗时长就判断 UI 卡顿。",
+      "hotspots": [
+        { "name": "decodeResult", "location": "client.ts:107", "sampleMs": 120 }
+      ]
+    },
+    {
+      "id": "context-tools", "name": "context-tools", "version": "0.4.0", "purpose": "上下文工具 · 示例扩展",
+      "source": "<example>/context-tools/index.ts", "startupMs": 75, "cpuSampleMs": 60,
+      "calls": 22, "wallTotalMs": 180, "p95Ms": 16, "maxMs": 28,
+      "signal": "neutral", "evidence": "sampled",
+      "note": "当前示例中没有突出热点；样本不足或场景未覆盖不等于扩展在所有情况下都很快。",
+      "hotspots": [{ "name": "selectContext", "location": "index.ts:26", "sampleMs": 60 }]
+    },
+    {
+      "id": "session-labels", "name": "session-labels", "version": "1.0.3", "purpose": "会话标签 · 示例扩展",
+      "source": "<example>/session-labels/index.ts", "startupMs": 45, "cpuSampleMs": 38,
+      "calls": 12, "wallTotalMs": 65, "p95Ms": 6, "maxMs": 9,
+      "signal": "neutral", "evidence": "sampled",
+      "note": "当前示例中开销较小。这里展示的是一次采集，不是长期健康评分。",
+      "hotspots": [{ "name": "formatLabel", "location": "index.ts:18", "sampleMs": 38 }]
+    }
+  ],
+  "startup": [
+    { "id": "boot", "name": "核心启动", "startMs": 0, "durationMs": 220, "category": "core", "extensionId": null, "evidence": "timed", "note": "示意 Node / pi 启动的已测边界，不包括探针就绪前的全部活动。" },
+    { "id": "resources", "name": "配置与资源发现", "startMs": 220, "durationMs": 310, "category": "core", "extensionId": null, "evidence": "timed", "note": "示意设置读取与资源路径解析。" },
+    { "id": "index-import", "name": "project-indexer · 模块导入", "startMs": 530, "durationMs": 720, "category": "extension", "extensionId": "project-indexer", "evidence": "timed", "note": "示意模块导入耗时；真实 PI_TIMING 差值可能夹杂前置工作，须注明边界。" },
+    { "id": "index-factory", "name": "project-indexer · 初始化", "startMs": 1250, "durationMs": 220, "category": "extension", "extensionId": "project-indexer", "evidence": "timed", "note": "示意扩展 factory 的完整墙钟跨度，可能包含异步初始化。" },
+    { "id": "other-extensions", "name": "其余 4 个扩展", "startMs": 1470, "durationMs": 410, "category": "extension", "extensionId": null, "evidence": "timed", "note": "示意其余扩展的导入和初始化；此处为聚合项。" },
+    { "id": "restore", "name": "会话恢复", "startMs": 1880, "durationMs": 390, "category": "core", "extensionId": null, "evidence": "timed", "note": "示意会话读取与状态重建。" },
+    { "id": "session-start", "name": "session_start 处理", "startMs": 2270, "durationMs": 190, "category": "core", "extensionId": null, "evidence": "timed", "note": "最后一个示意里程碑，不冒充用户已经看到界面或能够输入的时刻。" }
+  ],
+  "series": [
+    { "atMs": 0, "delayMs": 22, "cpuPercent": 22, "rssMb": 188 },
+    { "atMs": 2000, "delayMs": 24, "cpuPercent": 32, "rssMb": 212 },
+    { "atMs": 4000, "delayMs": 21, "cpuPercent": 14, "rssMb": 215 },
+    { "atMs": 6000, "delayMs": 22, "cpuPercent": 10, "rssMb": 210 },
+    { "atMs": 8000, "delayMs": 28, "cpuPercent": 13, "rssMb": 213 },
+    { "atMs": 10000, "delayMs": 23, "cpuPercent": 17, "rssMb": 215 },
+    { "atMs": 12300, "delayMs": 184, "cpuPercent": 68, "rssMb": 224 },
+    { "atMs": 13000, "delayMs": 86, "cpuPercent": 43, "rssMb": 226 },
+    { "atMs": 14000, "delayMs": 23, "cpuPercent": 12, "rssMb": 219 },
+    { "atMs": 16000, "delayMs": 24, "cpuPercent": 10, "rssMb": 222 },
+    { "atMs": 18000, "delayMs": 54, "cpuPercent": 21, "rssMb": 224 },
+    { "atMs": 20000, "delayMs": 25, "cpuPercent": 12, "rssMb": 226 },
+    { "atMs": 22000, "delayMs": 28, "cpuPercent": 11, "rssMb": 223 },
+    { "atMs": 24000, "delayMs": 112, "cpuPercent": 44, "rssMb": 228 },
+    { "atMs": 26000, "delayMs": 24, "cpuPercent": 13, "rssMb": 221 },
+    { "atMs": 28000, "delayMs": 22, "cpuPercent": 8, "rssMb": 223 },
+    { "atMs": 30000, "delayMs": 23, "cpuPercent": 6, "rssMb": 224 }
+  ],
+  "operations": [
+    { "id": "op-context", "name": "准备上下文", "startMs": 3400, "durationMs": 28, "category": "hook", "extensionId": "context-tools", "evidence": "timed", "outcome": "ok", "note": "before_agent_start 回调的示意跨度。极短事件会以最小可点击宽度显示。" },
+    { "id": "op-model-1", "name": "模型请求与流式响应", "startMs": 3500, "durationMs": 6900, "category": "model", "extensionId": null, "evidence": "timed", "outcome": "ok", "note": "从请求边界到响应结束的混合跨度，包含服务端计算、网络和本地处理，不称为纯网络延迟。" },
+    { "id": "op-remote", "name": "远程搜索", "startMs": 7700, "durationMs": 3120, "category": "tool", "extensionId": "remote-tools", "evidence": "timed", "outcome": "ok", "note": "异步工具的墙钟耗时较长。其运行期间界面仍可能完全可交互。" },
+    { "id": "op-index", "name": "重建项目索引", "startMs": 12260, "durationMs": 184, "category": "hook", "extensionId": "project-indexer", "evidence": "sampled", "outcome": "ok", "note": "示意计时跨度与 CPU 热点的交叉查看入口。与事件循环峰值接近，但真实因果仍需受控复现。" },
+    { "id": "op-read", "name": "批量读取文件", "startMs": 13200, "durationMs": 620, "category": "tool", "extensionId": "context-tools", "evidence": "timed", "outcome": "ok", "note": "示意一次工具执行的完整跨度，可能包含文件 I/O 等待。" },
+    { "id": "op-transform", "name": "流式文本归一化", "startMs": 17800, "durationMs": 84, "category": "hook", "extensionId": "text-renderer", "evidence": "timed", "outcome": "ok", "note": "示意高频回调中的一次较长执行；不涉及视觉跳动检测。" },
+    { "id": "op-model-2", "name": "后续模型请求", "startMs": 19200, "durationMs": 7600, "category": "model", "extensionId": null, "evidence": "timed", "outcome": "ok", "note": "与工具和回调可能并行，不能与它们的时长直接相加得到总时间。" },
+    { "id": "op-write", "name": "保存会话标签", "startMs": 24020, "durationMs": 9, "category": "hook", "extensionId": "session-labels", "evidence": "correlated", "outcome": "ok", "note": "故意展示一个仅时间接近的操作：不能因为它靠近延迟峰值，就认定它是原因。" },
+    { "id": "op-gc", "name": "垃圾回收", "startMs": 24700, "durationMs": 12.4, "category": "gc", "extensionId": null, "evidence": "timed", "outcome": "ok", "note": "示意一次 GC 观测。GC 指标本身不归罪于任何单一扩展。" }
+  ],
+  "findings": [
+    { "id": "finding-startup", "level": "attention", "title": "先检查项目索引的启动工作", "body": "project-indexer 的导入与初始化共 940 ms，占已测启动区间约 38%。", "evidence": "timed", "target": "startup", "action": "查看启动分布" },
+    { "id": "finding-loop", "level": "attention", "title": "12.3 秒附近值得重点复现", "body": "事件循环延迟峰值为 184 ms；对应时段的索引计算是采样支持的候选热点。", "evidence": "sampled", "target": "timeline", "action": "打开操作时间线" },
+    { "id": "finding-wait", "level": "info", "title": "长工具调用不一定让 pi 卡顿", "body": "远程搜索持续 3.12 s。这是墙钟跨度，不能直接当作主线程阻塞或 CPU 用时。", "evidence": "correlated", "target": "extensions", "action": "分别查看两类耗时" }
+  ]
+}

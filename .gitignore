@@ -1,0 +1,14 @@
+node_modules/
+.local/
+dist/
+*.tgz
+# Local verification must never be staged or published.
+test/
+tests/
+verification/
+**/*.test.*
+**/*.spec.*
+**/__tests__/
+**/__fixtures__/
+/docs
+/.pi

@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>pi perf · 性能诊断设计预览</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f7fb; --surface:#fff; --ink:#17243b; --muted:#617087; --line:#e5eaf2; --accent:#4d5fca; --accent-soft:#edf0ff; --teal:#188575; --amber:#956014; --rose:#b4405b; --radius:14px; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:var(--bg); font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; -webkit-font-smoothing:antialiased; }
+    a { color:inherit; text-decoration:none; }
+    button,input,select { font:inherit; }
+    button,a,input,select { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.55; }
+    button,a,input,select,summary { outline-offset:4px; }
+    :focus-visible { outline:3px solid #8294f2; }
+    h1,h2,h3,p { margin:0; }
+    h1,h2,h3 { text-wrap:balance; }
+    h1 { font-size:27px; letter-spacing:-.7px; line-height:1.35; }
+    h2 { font-size:16px; line-height:1.5; }
+    h3 { font-size:14px; }
+    small,.small { font-size:12px; }
+    [hidden] { display:none !important; }
+    .muted { color:var(--muted); }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; }
+    .number { font-variant-numeric:tabular-nums; }
+    .icon { width:19px; height:19px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; }
+    .icon.small { width:16px; height:16px; }
+    .skip-link { position:fixed; left:16px; top:-90px; z-index:20; background:var(--ink); color:#fff; padding:12px 18px; border-radius:8px; }
+    .skip-link:focus { top:12px; }
+    .sidebar { position:fixed; inset:0 auto 0 0; width:224px; display:flex; flex-direction:column; padding:28px 18px 20px; background:var(--surface); border-right:1px solid var(--line); z-index:5; }
+    .brand { display:flex; align-items:center; gap:11px; padding:0 12px; }
+    .brand-mark { width:38px; height:38px; display:grid; place-items:center; border-radius:11px; background:var(--ink); color:#fff; font:bold 24px Georgia,serif; }
+    .brand-name { font-size:21px; letter-spacing:-.8px; font-weight:730; }
+    .brand-name span { color:var(--accent); font-weight:550; }
+    .brand-caption { font-size:10px; color:var(--muted); letter-spacing:1.6px; line-height:1.4; }
+    .nav-label { color:var(--muted); font-size:10px; letter-spacing:1.6px; margin:42px 13px 11px; }
+    .nav { display:flex; flex-direction:column; gap:7px; }
+    .nav a { min-height:45px; display:flex; align-items:center; gap:12px; padding:10px 14px; border-radius:9px; color:#5f6d83; font-weight:550; }
+    .nav a:hover { background:#f4f6fc; color:var(--ink); }
+    .nav a[aria-current="page"] { background:var(--accent-soft); color:#4455bc; }
+    .nav a[aria-current="page"]::after { content:""; width:5px; height:5px; border-radius:50%; background:var(--accent); margin-left:auto; }
+    .sidebar-bottom { margin-top:auto; padding:24px 12px 0; }
+    .offline-card { padding:14px; border:1px solid var(--line); border-radius:10px; background:#fbfcfe; }
+    .offline-title { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:600; }
+    .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#778496; flex-shrink:0; }
+    .offline-card p { font-size:11px; color:var(--muted); line-height:1.7; margin-top:5px; }
+    .sidebar-help { display:flex; align-items:center; gap:8px; color:var(--muted); background:none; border:0; padding:16px 0 0; font-size:12px; }
+    .sidebar-help:hover { color:var(--accent); }
+    .workspace { margin-left:224px; min-width:0; }
+    .topbar { min-height:72px; display:flex; align-items:center; justify-content:space-between; gap:16px; border-bottom:1px solid var(--line); padding:14px 34px; background:rgba(255,255,255,.84); }
+    .breadcrumb { display:flex; align-items:center; gap:11px; font-size:12px; color:var(--muted); }
+    .breadcrumb .slash { color:#a7b0c1; }
+    .top-actions { display:flex; gap:9px; flex-wrap:wrap; }
+    .btn { display:inline-flex; justify-content:center; align-items:center; gap:7px; border:1px solid #dce2ec; border-radius:8px; background:#fff; color:#445069; padding:8px 13px; min-height:38px; font-size:12px; font-weight:550; }
+    .btn:hover { background:#f5f7fc; border-color:#bac5db; }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .btn.primary:hover { background:#4355c4; }
+    .btn.text { background:none; border-color:transparent; padding-inline:8px; color:var(--muted); }
+    .btn.text:hover { color:var(--accent); background:var(--accent-soft); }
+    .icon-btn { border:1px solid var(--line); background:#fff; border-radius:8px; display:grid; place-items:center; width:38px; height:38px; }
+    .icon-btn:hover { background:#f2f4fb; }
+    main { max-width:1600px; margin:0 auto; padding:28px 34px 32px; }
+    .page-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:17px; }
+    .eyebrow { font-size:10px; color:var(--accent); font-weight:650; letter-spacing:1.9px; margin-bottom:7px; }
+    .page-heading p { color:var(--muted); font-size:13px; margin-top:7px; }
+    .heading-tag { margin-top:18px; white-space:nowrap; }
+    .badge { display:inline-flex; align-items:center; gap:5px; border-radius:6px; padding:3px 7px; font-size:11px; font-weight:550; line-height:1.5; white-space:nowrap; background:#f0f3f8; color:#5e6d83; }
+    .badge.amber { background:#fff4df; color:#885615; }
+    .badge.indigo { background:#eef0ff; color:#495abd; }
+    .badge.teal { background:#e9f6f2; color:#217564; }
+    .badge.rose { background:#fceef2; color:#ac3e58; }
+    .badge.outline { border:1px solid var(--line); background:#fff; font-weight:450; }
+    .demo-banner { display:flex; align-items:center; gap:10px; border:1px solid #dbe2f4; background:#eff3fc; color:#526186; padding:10px 13px; border-radius:9px; margin-bottom:18px; font-size:12px; }
+    .demo-banner strong { color:#435381; }
+    .demo-banner .tag-end { margin-left:auto; font-size:10px; white-space:nowrap; color:#526186; }
+    .metadata { display:flex; align-items:center; gap:8px 18px; flex-wrap:wrap; color:var(--muted); font-size:11px; margin-bottom:23px; }
+    .metadata span { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+    .metadata .session-title { font-weight:600; color:#34435d; font-size:12px; }
+    .metrics-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:15px; margin-bottom:22px; }
+    .metric { padding:18px 19px 15px; background:#fff; border:1px solid var(--line); border-radius:var(--radius); min-width:0; }
+    .metric-title { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); }
+    .metric-title .icon { color:#8895b0; }
+    .metric-value { margin:10px 0 4px; font-size:30px; font-weight:650; letter-spacing:-1px; line-height:1.4; font-variant-numeric:tabular-nums; }
+    .metric-value span { font-size:14px; font-weight:450; letter-spacing:0; margin-left:3px; color:var(--muted); }
+    .metric-detail { font-size:11px; color:var(--muted); min-height:18px; overflow-wrap:anywhere; }
+    .metric-hint { display:flex; align-items:center; gap:6px; margin-top:11px; padding-top:10px; border-top:1px solid #f0f2f7; font-size:10px; color:var(--muted); }
+    .metric-hint .dot { width:5px; height:5px; background:#9da7b8; }
+    .two-col { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr); gap:20px; margin-bottom:22px; }
+    .two-col.balanced { grid-template-columns:1.15fr 1fr; }
+    .panel { min-width:0; border:1px solid var(--line); background:#fff; border-radius:var(--radius); box-shadow:0 2px 6px #17243b02; overflow:hidden; }
+    .panel-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:19px 21px 0; }
+    .panel-head p { color:var(--muted); font-size:11px; margin-top:2px; }
+    .panel-body { padding:19px 21px; }
+    .panel-foot { padding:11px 21px; border-top:1px solid #edf0f6; color:var(--muted); font-size:11px; background:#fcfdff; }
+    .panel-link { color:var(--accent); font-size:11px; white-space:nowrap; }
+    .panel-link:hover { text-decoration:underline; }
+    .segmented { display:flex; flex-wrap:wrap; background:#f2f4f9; padding:3px; border-radius:7px; gap:2px; }
+    .segmented button { border:0; background:transparent; border-radius:5px; padding:5px 9px; color:var(--muted); font-size:10px; min-height:29px; }
+    .segmented button:hover { color:var(--ink); }
+    .segmented button[aria-pressed="true"] { color:#4355bd; background:#fff; box-shadow:0 1px 4px #25356510; }
+    .chart { width:100%; min-height:190px; display:block; overflow:visible; }
+    .chart-note { display:flex; align-items:center; gap:7px; font-size:10px; color:var(--muted); margin-top:5px; }
+    .chart-note .dot { background:var(--accent); width:6px; height:6px; }
+    .cpu-top { display:flex; align-items:center; gap:22px; padding:5px 0 17px; }
+    .donut { width:116px; height:116px; flex-shrink:0; border-radius:50%; background:#e8ecf4; display:grid; place-items:center; }
+    .donut-inner { width:87px; height:87px; border-radius:50%; background:#fff; display:flex; flex-direction:column; justify-content:center; align-items:center; }
+    .donut-inner strong { font-size:22px; letter-spacing:-.6px; font-variant-numeric:tabular-nums; }
+    .donut-inner span { color:var(--muted); font-size:9px; }
+    .cpu-top .cpu-copy { min-width:0; font-size:11px; color:var(--muted); }
+    .cpu-copy strong { color:var(--ink); font-size:13px; display:block; margin-bottom:5px; }
+    .legend { display:grid; grid-template-columns:1fr 1fr; gap:10px 15px; }
+    .legend-item { display:flex; align-items:center; gap:7px; font-size:11px; color:var(--muted); min-width:0; }
+    .legend-item strong { margin-left:auto; color:#35435b; font-weight:550; font-variant-numeric:tabular-nums; }
+    .legend-mark { width:7px; height:7px; border-radius:2px; flex-shrink:0; }
+    .finding { display:flex; align-items:flex-start; gap:12px; padding:15px 0; }
+    .finding + .finding { border-top:1px solid #edf0f6; }
+    .finding:first-child { padding-top:0; }
+    .finding:last-child { padding-bottom:0; }
+    .finding-symbol { width:29px; height:29px; border-radius:8px; display:grid; place-items:center; flex-shrink:0; font-size:13px; background:#fff4df; color:#916219; font-weight:600; }
+    .finding-symbol.info { background:#edf1ff; color:var(--accent); }
+    .finding-body { min-width:0; flex:1; }
+    .finding-title { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:5px; }
+    .finding-title h3 { font-size:12px; font-weight:600; }
+    .finding-body p { color:var(--muted); font-size:11px; line-height:1.85; overflow-wrap:anywhere; }
+    .finding-body a { display:inline-block; color:var(--accent); font-size:10px; margin-top:6px; }
+    .finding-body a:hover { text-decoration:underline; }
+    .ranking-row { display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:center; gap:10px; padding:12px 0; }
+    .ranking-row + .ranking-row { border-top:1px solid #edf0f6; }
+    .rank-index { width:23px; height:23px; border-radius:6px; color:#5b687d; background:#f2f4f9; text-align:center; line-height:23px; font:11px/23px ui-monospace,monospace; }
+    .ranking-row:first-child .rank-index { background:#eef0ff; color:var(--accent); }
+    .name-button { border:0; background:none; padding:0; color:#33415a; text-align:left; font-size:12px; font-weight:600; overflow-wrap:anywhere; }
+    .name-button:hover { color:var(--accent); text-decoration:underline; }
+    .mini-track { height:4px; background:#eff2f7; border-radius:4px; margin-top:8px; overflow:hidden; }
+    .mini-fill { height:100%; border-radius:4px; background:#8492e7; }
+    .rank-value { font-size:12px; font-weight:550; text-align:right; font-variant-numeric:tabular-nums; }
+    .rank-value small { display:block; font-size:9px; font-weight:450; color:var(--muted); }
+    .notice { display:flex; align-items:flex-start; gap:10px; padding:13px 15px; color:#63718c; border:1px solid #e2e7f3; border-radius:9px; background:#f7f9ff; font-size:12px; margin-bottom:20px; }
+    .notice .icon { color:#7e8abd; margin-top:1px; }
+    .notice strong { color:#48587a; }
+    .notice p { overflow-wrap:anywhere; }
+    .toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin:20px 0 15px; }
+    .toolbar-left { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .search-wrap { position:relative; }
+    .search-wrap .icon { position:absolute; top:11px; left:11px; color:#8290a6; }
+    input[type="search"] { width:245px; min-height:39px; border:1px solid #dde4ee; border-radius:8px; padding:8px 12px 8px 35px; color:var(--ink); background:#fff; font-size:12px; }
+    input::placeholder { color:var(--muted); }
+    select { min-height:39px; max-width:100%; border:1px solid #dde4ee; border-radius:8px; padding:7px 27px 7px 10px; color:#4f5d74; background:#fff; font-size:12px; }
+    .control-label { display:inline-flex; align-items:center; gap:8px; color:var(--muted); font-size:11px; }
+    .table-scroll { overflow-x:auto; overscroll-behavior-x:contain; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    .extension-table { min-width:800px; }
+    th { color:var(--muted); font-weight:500; background:#fafbfe; text-align:left; padding:12px 18px; font-size:10px; white-space:nowrap; border-bottom:1px solid var(--line); }
+    td { padding:17px 18px; border-bottom:1px solid #edf0f6; vertical-align:middle; }
+    tbody tr:last-child td { border-bottom:0; }
+    tbody tr:hover { background:#fcfdff; }
+    .extension-table td:first-child { min-width:225px; }
+    .cell-sub { display:block; color:var(--muted); font-size:10px; margin-top:3px; }
+    .table-num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .table-info { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:12px 18px; border-top:1px solid var(--line); font-size:10px; color:var(--muted); }
+    .waterfall-wrap { padding:20px 22px 22px; }
+    .waterfall-grid { min-width:620px; }
+    .time-axis,.time-row { display:grid; grid-template-columns:225px minmax(0,1fr) 78px; gap:15px; align-items:center; }
+    .time-axis { padding:5px 0 11px; font-size:10px; color:var(--muted); }
+    .axis-ticks { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; }
+    .time-row { min-height:51px; border-top:1px solid #f0f2f7; font-size:11px; }
+    .time-label { min-width:0; display:flex; gap:9px; align-items:center; }
+    .time-label .icon { width:15px; height:15px; color:#8793a7; }
+    .time-label span { overflow-wrap:anywhere; }
+    .bar-track { height:32px; position:relative; background:repeating-linear-gradient(to right,#e9edf5 0,#e9edf5 1px,transparent 1px,transparent 25%); border-right:1px solid #e9edf5; }
+    .span-bar { position:absolute; top:6px; height:20px; min-width:6px; max-width:100%; padding:0; border:0; border-radius:4px; background:#7d8bdf; }
+    .span-bar.core { background:#abb7ce; }
+    .span-bar.extension,.span-bar.hook { background:#7b8ae0; }
+    .span-bar.tool { background:#50a79c; }
+    .span-bar.model { background:#a4aec5; }
+    .span-bar.gc { background:#d6a658; }
+    .span-bar:hover { filter:brightness(.87); }
+    .time-value { color:#485770; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .section-gap { margin-bottom:22px; }
+    .detail-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:17px 0; }
+    .detail-stat { padding:13px; border:1px solid var(--line); border-radius:9px; background:#fafbfe; min-width:0; }
+    .detail-stat span { font-size:10px; color:var(--muted); display:block; }
+    .detail-stat strong { font-size:20px; line-height:1.5; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+    .coverage-list { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .coverage-item { padding:16px; border:1px solid var(--line); border-radius:10px; }
+    .coverage-title { display:flex; justify-content:space-between; gap:10px; margin-bottom:8px; font-size:12px; font-weight:550; }
+    .coverage-item p { font-size:11px; color:var(--muted); line-height:1.8; overflow-wrap:anywhere; }
+    .empty { text-align:center; padding:38px 20px; color:var(--muted); font-size:12px; }
+    .empty strong { color:#485973; display:block; font-size:14px; margin-bottom:5px; }
+    .error-banner { background:#fff0f3; color:#a2314c; border:1px solid #f2ccd7; border-radius:9px; padding:11px 14px; margin-bottom:18px; font-size:12px; overflow-wrap:anywhere; }
+    .footer { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:10px; color:var(--muted); font-size:10px; margin-top:23px; border-top:1px solid var(--line); padding-top:16px; }
+    .footer a { color:#5263a3; }
+    .footer a:hover { text-decoration:underline; }
+    .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+    dialog { width:min(690px,calc(100vw - 32px)); max-height:calc(100dvh - 48px); border:1px solid #dde4f0; border-radius:16px; padding:0; color:var(--ink); box-shadow:0 25px 100px #15233c30; overscroll-behavior:contain; }
+    dialog::backdrop { background:#19243d55; }
+    .dialog-head { display:flex; justify-content:space-between; align-items:flex-start; gap:15px; padding:23px 25px 16px; border-bottom:1px solid var(--line); }
+    .dialog-head h2 { font-size:20px; overflow-wrap:anywhere; }
+    .dialog-head p { font-size:11px; color:var(--muted); margin-top:4px; overflow-wrap:anywhere; }
+    .dialog-body { padding:22px 25px; overflow-wrap:anywhere; }
+    .dialog-body h3 { margin:18px 0 8px; }
+    .dialog-body p { font-size:12px; color:var(--muted); line-height:1.9; }
+    .dialog-body code { font-family:ui-monospace,monospace; font-size:11px; padding:3px 6px; background:#f0f3fa; border-radius:4px; overflow-wrap:anywhere; }
+    .dialog-body .path { display:block; padding:10px 12px; margin-top:10px; }
+    .hotspot-row { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 0; border-bottom:1px solid #edf0f6; font-size:12px; }
+    .hotspot-row small { display:block; color:var(--muted); font-size:10px; }
+    .help-list { margin:10px 0 18px; padding-left:20px; color:var(--muted); font-size:12px; line-height:2; }
+    .toast { position:fixed; bottom:22px; left:calc(50% + 112px); transform:translateX(-50%); z-index:15; max-width:calc(100vw - 32px); background:#23314b; color:#fff; box-shadow:0 5px 20px #17243b20; border-radius:8px; padding:10px 16px; font-size:12px; }
+    @media (min-width:1550px) { main { padding-inline:42px; } }
+    @media (max-width:1180px) { .sidebar { width:194px; padding-inline:12px; } .workspace { margin-left:194px; } main { padding:25px 23px; } .topbar { padding-inline:23px; } .two-col { grid-template-columns:minmax(0,1.4fr) minmax(260px,1fr); gap:16px; } .metrics-grid { gap:11px; } .metric { padding:15px; } .metric-value { font-size:26px; } .cpu-top { gap:14px; } .donut { width:100px; height:100px; } .donut-inner { width:75px; height:75px; } .donut-inner strong { font-size:19px; } .toast { left:calc(50% + 97px); } }
+    @media (max-width:960px) { .sidebar { position:relative; width:auto; padding:16px 20px 10px; border-right:0; border-bottom:1px solid var(--line); } .brand-mark { width:31px; height:31px; font-size:20px; } .brand { padding:0; } .brand-caption { display:none; } .brand-name { font-size:20px; } .nav-label,.sidebar-bottom { display:none; } .nav { flex-direction:row; overflow-x:auto; margin-top:15px; gap:7px; padding:2px; } .nav a { white-space:nowrap; flex-shrink:0; font-size:12px; padding:9px 13px; min-height:40px; } .nav a[aria-current="page"]::after { display:none; } .nav a .icon { width:16px; height:16px; } .workspace { margin-left:0; } .topbar { min-height:63px; } .two-col { grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr); } .two-col.balanced { grid-template-columns:1fr 1fr; } .toast { left:50%; } }
+    @media (max-width:700px) { main { padding:21px 16px max(23px,env(safe-area-inset-bottom)); } .sidebar { padding-inline:16px; } .topbar { padding:12px 16px; flex-wrap:wrap; gap:10px; } .breadcrumb { font-size:11px; } .top-actions { gap:6px; } .btn { padding:8px 10px; min-height:40px; font-size:11px; } .top-actions .btn.text { display:none; } h1 { font-size:23px; } .heading-tag { margin-top:8px; } .page-heading p { font-size:12px; } .demo-banner { align-items:flex-start; font-size:11px; } .demo-banner .tag-end { display:none; } .metadata { font-size:10px; gap:5px 12px; } .metrics-grid { grid-template-columns:1fr 1fr; gap:11px; margin-bottom:16px; } .metric { padding:14px; } .metric-title { font-size:11px; } .metric-value { font-size:27px; } .metric-hint { font-size:9px; } .two-col,.two-col.balanced { grid-template-columns:1fr; gap:16px; margin-bottom:16px; } .panel-head { padding:16px 17px 0; } .panel-body { padding:17px; } .panel-foot { padding-inline:17px; } .chart { min-height:170px; } .cpu-top { gap:24px; } .donut { width:115px; height:115px; } .donut-inner { width:86px; height:86px; } .legend { margin-bottom:3px; } .coverage-list { grid-template-columns:1fr; } .detail-grid { grid-template-columns:1fr 1fr; } .toolbar-left { width:100%; } .search-wrap { flex:1; min-width:180px; } input[type="search"] { width:100%; } .table-scroll { scrollbar-width:thin; } .dialog-head { padding:18px 18px 14px; } .dialog-body { padding:18px; } .footer { font-size:10px; } .toast { width:max-content; text-align:center; } }
+    @media (max-width:390px) { .page-heading { flex-wrap:wrap; gap:6px; } .heading-tag { margin:0; } .metric-value { font-size:24px; } .metric-title .icon { display:none; } .metric-detail { font-size:10px; } .top-actions { width:100%; } }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation:none !important; transition:none !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到报告内容</a>
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.6"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.6"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.6"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.6"/></symbol>
+      <symbol id="i-start" viewBox="0 0 24 24"><path d="M14 4c3-1 6-1 6-1s0 3-1 6l-6 6-4-4zM9 11H4l3-5h5M13 15v5l5-3v-5M7 15c-3 0-4 5-4 5s5-1 5-4"/><circle cx="16" cy="7" r="1"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+      <symbol id="i-timeline" viewBox="0 0 24 24"><path d="M4 4v16h17M7 7h7M10 12h9M7 17h5"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5"/></symbol>
+      <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 4v3M12 4v3M17 4v3M7 17v3M12 17v3M17 17v3M7 10v4M11 10v4M16 10h2"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.1"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></symbol>
+    </defs>
+  </svg>
+  <aside class="sidebar" aria-label="报告导航">
+    <a class="brand" href="#overview" aria-label="pi perf 诊断概览"><span class="brand-mark" aria-hidden="true">π</span><div><div class="brand-name" translate="no">pi <span>perf</span></div><div class="brand-caption">PERFORMANCE INSIGHTS</div></div></a>
+    <div class="nav-label">诊断工作区</div>
+    <nav class="nav">
+      <a href="#overview" data-view="overview"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>诊断概览</a>
+      <a href="#startup" data-view="startup"><svg class="icon" aria-hidden="true"><use href="#i-start"/></svg>启动分析</a>
+      <a href="#extensions" data-view="extensions"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>扩展表现</a>
+      <a href="#timeline" data-view="timeline"><svg class="icon" aria-hidden="true"><use href="#i-timeline"/></svg>操作时间线</a>
+      <a href="#quality" data-view="quality"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>采集质量</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="offline-card"><div class="offline-title"><span class="dot"></span>离线报告视图</div><p>采集器未连接<br>本页面不会启动性能探针</p></div>
+      <button class="sidebar-help" data-action="help"><svg class="icon small" aria-hidden="true"><use href="#i-info"/></svg>数据与使用说明</button>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumb"><svg class="icon small" aria-hidden="true"><use href="#i-file"/></svg><span>本地报告</span><span class="slash">/</span><strong id="breadcrumb-current">诊断概览</strong></div>
+      <div class="top-actions">
+        <button class="btn text" id="reset-button">恢复示例</button>
+        <button class="btn" id="export-button"><svg class="icon small" aria-hidden="true"><use href="#i-download"/></svg>导出 JSON</button>
+        <button class="btn primary" id="import-button"><svg class="icon small" aria-hidden="true"><use href="#i-upload"/></svg>导入 JSON</button>
+        <input class="sr-only" type="file" id="file-input" accept=".json,application/json" tabindex="-1" aria-label="选择诊断报告 JSON 文件">
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="page-heading"><div><div class="eyebrow">PERFORMANCE REPORT · 离线报告</div><h1 id="page-title" tabindex="-1">性能诊断概览</h1><p id="page-description">先定位值得排查的瓶颈，再看它们的计时与采样证据。</p></div><span class="badge amber heading-tag" id="attention-tag">2 项建议关注</span></div>
+      <div class="demo-banner"><svg class="icon small" aria-hidden="true"><use href="#i-info"/></svg><div id="source-label"><strong>演示数据</strong> · 扩展名称与数值均为虚构，未采集你的 pi。</div><span class="tag-end" id="schema-label">REPORT SCHEMA v1</span></div>
+      <div id="load-error" class="error-banner" role="alert" hidden></div>
+      <div class="metadata" id="session-meta"></div>
+
+      <section id="view-overview" aria-label="诊断概览">
+        <div class="metrics-grid">
+          <article class="metric"><div class="metric-title">启动已测区间<svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></div><div class="metric-value" id="metric-startup"></div><div class="metric-detail" id="metric-startup-note"></div><div class="metric-hint"><span class="dot"></span>不是完整可输入时间</div></article>
+          <article class="metric"><div class="metric-title">事件循环延迟 P95<svg class="icon" aria-hidden="true"><use href="#i-pulse"/></svg></div><div class="metric-value" id="metric-loop"></div><div class="metric-detail" id="metric-loop-note"></div><div class="metric-hint"><span class="dot"></span>响应性的代理指标</div></article>
+          <article class="metric"><div class="metric-title">扩展 CPU 样本占比<svg class="icon" aria-hidden="true"><use href="#i-cpu"/></svg></div><div class="metric-value" id="metric-cpu"></div><div class="metric-detail" id="metric-cpu-note"></div><div class="metric-hint"><span class="dot"></span>非空闲样本 · 非精确用时</div></article>
+          <article class="metric"><div class="metric-title">RSS 内存变化<svg class="icon" aria-hidden="true"><use href="#i-memory"/></svg></div><div class="metric-value" id="metric-memory"></div><div class="metric-detail" id="metric-memory-note"></div><div class="metric-hint"><span class="dot"></span>一次增长不等于内存泄漏</div></article>
+        </div>
+        <div class="two-col">
+          <article class="panel"><div class="panel-head"><div><h2>运行趋势</h2><p>沿时间轴查看资源变化与延迟峰值</p></div><div class="segmented" id="chart-tabs" role="group" aria-label="趋势指标"><button data-series="delay" aria-pressed="true">事件循环</button><button data-series="cpu" aria-pressed="false">CPU</button><button data-series="memory" aria-pressed="false">内存</button></div></div><div class="panel-body"><div id="trend-chart"></div><div class="chart-note"><span class="dot"></span><span id="chart-caption"></span></div></div><div class="panel-foot" id="chart-footnote"></div></article>
+          <article class="panel"><div class="panel-head"><div><h2>CPU 样本去向</h2><p>按非空闲样本的来源分组</p></div><span class="badge indigo">采样估算</span></div><div class="panel-body"><div class="cpu-top"><div class="donut" id="cpu-donut" role="img" aria-label="CPU 样本来源分布"><div class="donut-inner"><strong id="cpu-donut-value"></strong><span>扩展占比</span></div></div><div class="cpu-copy"><strong id="cpu-total"></strong><span>仅解释本次样本分布<br>不是扩展健康评分</span></div></div><div class="legend" id="cpu-legend"></div></div><div class="panel-foot">未归因样本单独保留，不分摊给已知扩展。</div></article>
+        </div>
+        <div class="two-col balanced">
+          <article class="panel"><div class="panel-head"><div><h2>优先排查</h2><p>建议携带证据，不自动替你下结论</p></div><span class="badge outline">不会自动修改扩展</span></div><div class="panel-body" id="findings-list"></div></article>
+          <article class="panel"><div class="panel-head"><div><h2>扩展采样热点</h2><p>按归因到扩展的 CPU 样本时间排序</p></div><a class="panel-link" href="#extensions">查看全部 →</a></div><div class="panel-body" id="ranking-list"></div><div class="panel-foot">条形比例只在扩展样本之间比较，点击名称查看详情。</div></article>
+        </div>
+      </section>
+
+      <section id="view-startup" aria-label="启动分析" hidden>
+        <div class="notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p><strong>先说明计时边界。</strong> <span id="startup-boundary"></span>。阶段存在嵌套或并行时，不应把所有耗时相加。</p></div>
+        <div class="metrics-grid" id="startup-summary"></div>
+        <article class="panel section-gap"><div class="panel-head"><div><h2>启动瀑布图</h2><p>从进程内观测起点到最后一个可靠里程碑</p></div><div class="legend-item"><span class="legend-mark" style="background:#abb7ce"></span>核心 / 资源<span class="legend-mark" style="background:#7b8ae0;margin-left:8px"></span>扩展</div></div><div class="table-scroll waterfall-wrap"><div class="waterfall-grid" id="startup-waterfall"></div></div><div class="panel-foot">点击任意阶段查看来源与覆盖说明；极短阶段使用最小可点击宽度。</div></article>
+        <article class="panel"><div class="panel-head"><div><h2>扩展启动明细</h2><p>导入与初始化的聚合值，独立于运行回调统计</p></div></div><div class="panel-body" id="startup-ranking"></div></article>
+      </section>
+
+      <section id="view-extensions" aria-label="扩展表现" hidden>
+        <div class="notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p><strong>两类耗时分开看。</strong> CPU 样本用于找计算热点；回调墙钟耗时可能包含异步等待。表格不是“谁最卡”的自动定罪名单。</p></div>
+        <div class="toolbar"><div class="toolbar-left"><label class="search-wrap"><span class="sr-only">搜索扩展名称或用途</span><svg class="icon small" aria-hidden="true"><use href="#i-search"/></svg><input id="extension-search" name="extension-search" type="search" autocomplete="off" spellcheck="false" placeholder="搜索扩展，例如 project…"></label><label class="control-label"><span class="sr-only">扩展线索筛选</span><select id="extension-filter" name="extension-filter"><option value="all">全部线索</option><option value="attention">建议关注</option><option value="frequent">高频调用</option><option value="waiting">含长等待</option><option value="neutral">未见突出热点</option></select></label></div><label class="control-label">排序<select id="extension-sort" name="extension-sort"><option value="cpu">CPU 样本 ↓</option><option value="startup">启动耗时 ↓</option><option value="wall">回调墙钟 ↓</option><option value="calls">调用次数 ↓</option></select></label></div>
+        <article class="panel"><div class="table-scroll"><table class="extension-table"><caption class="sr-only">扩展性能明细，最多显示前 50 条匹配项</caption><thead><tr><th scope="col">扩展 / 用途</th><th scope="col">启动耗时</th><th scope="col">CPU 样本</th><th scope="col">回调次数</th><th scope="col">回调墙钟合计</th><th scope="col">回调 P95 / 最大</th><th scope="col">排查线索</th></tr></thead><tbody id="extension-table-body"></tbody></table></div><div class="table-info"><span id="extension-count"></span><span>CPU 列为采样估算 · 表格可横向滚动 · 点击名称查看详情</span></div></article>
+      </section>
+
+      <section id="view-timeline" aria-label="操作时间线" hidden>
+        <div class="notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><p><strong>同一时间发生，不代表存在因果。</strong> 条形表示操作的墙钟跨度，不是 CPU 忙碌时间。重叠的模型、工具、回调耗时不能直接相加。</p></div>
+        <div class="toolbar"><div class="segmented" id="timeline-types" role="group" aria-label="操作类型"><button data-type="all" aria-pressed="true">全部操作</button><button data-type="tool" aria-pressed="false">工具</button><button data-type="hook" aria-pressed="false">扩展回调</button><button data-type="model" aria-pressed="false">模型请求</button><button data-type="gc" aria-pressed="false">GC</button></div><label class="control-label">时间范围<select id="timeline-range" name="timeline-range"><option value="all">完整采集区间</option><option value="first">前 1/3 区间</option><option value="middle">中间 1/3 区间</option><option value="last">后 1/3 区间</option></select></label></div>
+        <article class="panel"><div class="panel-head"><div><h2>操作跨度</h2><p id="timeline-count"></p></div><span class="badge outline">点击条形查看证据</span></div><div class="table-scroll waterfall-wrap"><div class="waterfall-grid" id="operations-waterfall"></div></div><div class="panel-foot">筛选区间时，条形会裁切；右侧仍显示完整操作时长。极短事件最小宽度为 6 px，不用于测量。</div></article>
+      </section>
+
+      <section id="view-quality" aria-label="采集质量" hidden>
+        <div class="notice"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><p><strong>先确认数据能支持什么结论。</strong> 丢样、未覆盖和未完成的开销验证必须显式呈现，不能用“独立进程”代替实测。</p></div>
+        <div class="metrics-grid" id="quality-summary"></div>
+        <article class="panel section-gap"><div class="panel-head"><div><h2>覆盖范围</h2><p>这是报告声明的覆盖状态，不是看板自行检测的结果</p></div></div><div class="panel-body"><div class="coverage-list" id="coverage-list"></div></div></article>
+        <div class="two-col balanced"><article class="panel"><div class="panel-head"><h2>采集自身的开销</h2><span id="overhead-status" class="badge amber">尚未实测</span></div><div class="panel-body" id="overhead-details"><p>尚未载入开销对照。</p></div></article><article class="panel"><div class="panel-head"><h2>本地与隐私</h2><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></div><div class="panel-body"><ul class="help-list"><li>页面无外部依赖，不发起网络请求。</li><li>导入数据只保留在当前页面内存。</li><li>刷新页面恢复演示，不自动保存你的报告。</li><li>不读取 pi 会话，不启动进程或调试端口。</li><li>导出文件由你主动下载，不上传。</li></ul><button class="btn" data-action="help">查看数据接口说明</button></div></article></div>
+        <article class="panel"><div class="panel-head"><h2>完整性、时钟与字段质量</h2></div><div class="panel-body" id="quality-details"></div></article>
+      </section>
+      <footer class="footer"><span>pi perf · 离线报告；结论需结合覆盖范围</span><span><a href="../docs/contract.md">数据契约</a> · <button class="btn text" data-action="help" style="font-size:10px;min-height:30px;padding:2px 5px">数据说明</button></span></footer>
+    </main>
+  </div>
+  <dialog id="detail-dialog" aria-labelledby="dialog-title"><div class="dialog-head"><div><div class="eyebrow" id="dialog-eyebrow">DETAILS</div><h2 id="dialog-title"></h2><p id="dialog-subtitle"></p></div><button class="icon-btn" id="dialog-close" aria-label="关闭详情"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="dialog-body" id="dialog-content"></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p style="padding:24px">这个静态看板需要 JavaScript 才能绘制图表。请启用 JavaScript，或直接阅读同目录的设计方案.md 与 example-report.json。</p></noscript>
+  <!-- report-code:start -->
+  <script>const ReportApi=(()=>{
+// Legacy prototype format; intentionally retained for existing reports.
+    function validateV1(input){
+      const fail=message=>{throw new Error(message);};
+      const object=(x,path)=>{if(!x||typeof x!=='object'||Array.isArray(x))fail(`${path} 必须是对象`);return x;};
+      const text=(x,path,max=1000)=>{if(typeof x!=='string'||x.length>max)fail(`${path} 必须是不超过 ${max} 字符的文本`);return x;};
+      const number=(x,path,nullable=false)=>{if(nullable&&x===null)return null;if(typeof x!=='number'||!Number.isFinite(x)||x<0||x>1e12)fail(`${path} 必须是有限的非负数${nullable?'或 null':''}`);return x;};
+      const integer=(x,path)=>{number(x,path);if(!Number.isSafeInteger(x))fail(`${path} 必须是整数`);return x;};
+      const choice=(x,values,path)=>{if(!values.includes(x))fail(`${path} 的值不受支持`);return x;};
+      const id=(x,path)=>{text(x,path,80);if(!/^[a-zA-Z0-9._:-]+$/.test(x))fail(`${path} 只能包含字母、数字、点、横线、下划线或冒号`);return x;};
+      const list=(x,path,max)=>{if(!Array.isArray(x)||x.length>max)fail(`${path} 必须是数组，且不超过 ${max} 项`);return x;};
+      const unique=(rows,path)=>{if(new Set(rows.map(x=>x.id)).size!==rows.length)fail(`${path} 含重复 id`);};
+      object(input,'报告');if(input.schemaVersion!==1)fail('只支持 schemaVersion: 1，请导入配套 example-report.json 格式的聚合报告');
+      if(typeof input.demo!=='boolean')fail('demo 必须明确为 true 或 false');
+      const s=object(input.session,'session');
+      const session={id:id(s.id,'session.id'),title:text(s.title,'session.title',160),recordedAt:text(s.recordedAt,'session.recordedAt',80),durationMs:number(s.durationMs,'session.durationMs'),piVersion:text(s.piVersion,'session.piVersion',80),runtime:text(s.runtime,'session.runtime',120),platform:text(s.platform,'session.platform',160),startupBoundary:text(s.startupBoundary,'session.startupBoundary')};
+      if(!session.durationMs||!Number.isFinite(Date.parse(session.recordedAt)))fail('session.durationMs 必须大于 0，recordedAt 必须是有效日期');
+      const m=object(input.metrics,'metrics'),metrics={};
+      for(const key of ['startupMs','loopP50Ms','loopP95Ms','loopP99Ms','loopMaxMs','loopSamples','loopResolutionMs','cpuAveragePercent','coreCpuSampleMs','gcCpuSampleMs','unattributedCpuSampleMs','rssStartMb','rssEndMb','gcCount','gcPauseMs'])metrics[key]=number(m[key],`metrics.${key}`,true);
+      for(const key of ['loopSamples','gcCount'])if(metrics[key]!==null)integer(metrics[key],`metrics.${key}`);
+      const percentiles=['loopP50Ms','loopP95Ms','loopP99Ms','loopMaxMs'].map(k=>metrics[k]).filter(v=>v!==null);
+      if(percentiles.some((v,i)=>i&&v<percentiles[i-1]))fail('事件循环分位数必须满足 P50 ≤ P95 ≤ P99 ≤ 最大值');
+      if(metrics.startupMs!==null&&metrics.startupMs>session.durationMs)fail('启动区间不能超过本次采集时长');
+      const extensions=list(input.extensions,'extensions',200).map((raw,i)=>{
+        const x=object(raw,`extensions[${i}]`),path=`extensions[${i}]`,out={id:id(x.id,`${path}.id`)};
+        for(const key of ['name','version','purpose','source','note'])out[key]=text(x[key],`${path}.${key}`,key==='note'?1000:480);
+        for(const key of ['startupMs','cpuSampleMs','wallTotalMs','p95Ms','maxMs'])out[key]=number(x[key],`${path}.${key}`,true);
+        out.calls=integer(x.calls,`${path}.calls`);out.signal=choice(x.signal,['attention','frequent','waiting','neutral'],`${path}.signal`);out.evidence=choice(x.evidence,['timed','sampled','correlated','unknown'],`${path}.evidence`);
+        if(out.p95Ms!==null&&out.maxMs!==null&&out.p95Ms>out.maxMs)fail(`${path} 的 P95 不能超过最大值`);
+        out.hotspots=list(x.hotspots,`${path}.hotspots`,30).map((h,j)=>{object(h,`${path}.hotspots[${j}]`);return {name:text(h.name,'hotspot.name',240),location:text(h.location,'hotspot.location',480),sampleMs:number(h.sampleMs,'hotspot.sampleMs')};});
+        if(out.cpuSampleMs!==null&&out.hotspots.reduce((sum,h)=>sum+h.sampleMs,0)>out.cpuSampleMs+.01)fail(`${path} 热点合计不能超过该扩展的 CPU 样本时间`);
+        return out;
+      });unique(extensions,'extensions');
+      const extensionIds=new Set(extensions.map(x=>x.id));
+      const spans=(items,path,categories,limit,max)=>{const rows=list(items,path,max).map((raw,i)=>{const x=object(raw,`${path}[${i}]`);const row={id:id(x.id,`${path}.id`),name:text(x.name,`${path}.name`,240),startMs:number(x.startMs,`${path}.startMs`),durationMs:number(x.durationMs,`${path}.durationMs`),category:choice(x.category,categories,`${path}.category`),extensionId:x.extensionId===null?null:id(x.extensionId,`${path}.extensionId`),evidence:choice(x.evidence,['timed','sampled','correlated','unknown'],`${path}.evidence`),note:text(x.note,`${path}.note`)};if(row.extensionId&&!extensionIds.has(row.extensionId))fail(`${path} 引用了不存在的扩展 ${row.extensionId}`);if(row.startMs+row.durationMs>limit+.01)fail(`${path}[${i}] 超出了观测区间`);if(path==='operations')row.outcome=choice(x.outcome,['ok','error','cancelled','incomplete'],`${path}.outcome`);return row;});unique(rows,path);return rows;};
+      const startup=spans(input.startup,'startup',['core','extension'],metrics.startupMs??session.durationMs,60);
+      const operations=spans(input.operations,'operations',['hook','tool','model','gc'],session.durationMs,500);
+      const series=list(input.series,'series',240).map((raw,i)=>{const x=object(raw,`series[${i}]`);return {atMs:number(x.atMs,'series.atMs'),delayMs:number(x.delayMs,'series.delayMs',true),cpuPercent:number(x.cpuPercent,'series.cpuPercent',true),rssMb:number(x.rssMb,'series.rssMb',true)};});
+      if(series.some((x,i)=>x.atMs>session.durationMs||(i>0&&x.atMs<=series[i-1].atMs)))fail('series 时间必须严格递增且不超过采集时长');
+      const c=object(input.capture,'capture');
+      const capture={sampleIntervalUs:number(c.sampleIntervalUs,'capture.sampleIntervalUs',true),droppedEvents:integer(c.droppedEvents,'capture.droppedEvents'),overheadStatus:choice(c.overheadStatus,['not-measured'],'capture.overheadStatus'),coverage:list(c.coverage,'capture.coverage',20).map(x=>{object(x,'coverage item');return {name:text(x.name,'coverage.name',100),status:choice(x.status,['covered','partial','unavailable','excluded'],'coverage.status'),note:text(x.note,'coverage.note')};})};
+      const findings=list(input.findings,'findings',20).map(x=>{object(x,'finding');return {id:id(x.id,'finding.id'),level:choice(x.level,['attention','info'],'finding.level'),title:text(x.title,'finding.title',180),body:text(x.body,'finding.body'),evidence:choice(x.evidence,['timed','sampled','correlated','unknown'],'finding.evidence'),target:choice(x.target,['overview','startup','extensions','timeline','quality'],'finding.target'),action:text(x.action,'finding.action',80)};});unique(findings,'findings');
+      return {schemaVersion:1,demo:input.demo,session,metrics,capture,extensions,startup,series,operations,findings};
+    }
+
+
+const MAX_REPORT_BYTES = 1024 * 1024;
+const METRICS = ['startupMs', 'loopP50Ms', 'loopP95Ms', 'loopP99Ms', 'loopMaxMs', 'loopSamples', 'loopResolutionMs', 'cpuAveragePercent', 'rssStartMb', 'rssEndMb', 'gcCount', 'gcObservedMs', 'controllerCpuMs', 'controllerRssPeakMb'];
+const EXT_METRICS = ['startupMs', 'cpuSampleMs', 'calls', 'completed', 'truncated', 'wallTotalMs', 'p95Ms', 'maxMs'];
+const status = ['valid', 'partial', 'unavailable'];
+const text = max => ({ text: max });
+const nullable = value => ({ nullable: value });
+const array = (value, max) => ({ array: value, max });
+const N = 'number', I = 'integer', ID = 'id', B = 'boolean', T = text(1000);
+const metricShape = Object.fromEntries(METRICS.map(k => [k, nullable(['loopSamples','gcCount'].includes(k) ? I : N)]));
+const extensionShape = { sourceId: ID, ...Object.fromEntries(EXT_METRICS.map(k => [k, nullable(['calls','completed','truncated'].includes(k) ? I : N)])) };
+const windowShape = { id: ID, startMs: N, endMs: N };
+const summaryShape = { runs: I, startupMedianMs: N, responseP95Ms: N, cpuMs: N, rssPeakMb: N, stopMaxMs: N };
+const REPORT_SHAPE = {
+  schemaVersion: [2], reportId: ID, demo: B, generatedAt: 'date',
+  session: { runId: ID, captureId: ID, generation: I, piVersion: nullable(text(80)), runtime: text(120), platform: text(160), adapter: text(80), entryKind: ['bundled-node','isolated-bundle','node'], entryHash: text(64) },
+  capture: { requestedDurationMs: N, startMs: N, endMs: N, complete: B, droppedEvents: nullable(I), sampleIntervalUs: nullable(N),
+    capabilities: array({ id: ID, status, method: T, reason: T, startMs: nullable(N), endMs: nullable(N) }, 32),
+    gaps: array({ startMs: N, endMs: N, reason: T }, 128) },
+  clock: { origin: ['preload'], profilerAlignment: ['separate-window'], externalOffsetMs: nullable('signed'), externalErrorMs: nullable(N), externalStartToHelloMs: nullable(N) },
+  windows: array(windowShape, 16),
+  sources: array({ id: ID, kind: ['extension','tool','core','probe'], name: text(240), location: text(480), generation: I, method: T, status }, 1024),
+  quality: array({ id: ID, fieldPath: text(160), status, method: T, windowId: nullable(ID), reason: T }, 10000),
+  metrics: metricShape, extensions: array(extensionShape, 1024),
+  spans: array({ id: ID, parentId: nullable(ID), parentMissingReason: T, sourceId: nullable(ID), windowId: ID, name: text(240), category: ['import','factory','hook','command','shortcut','renderer','tool','model','gc','core','mark'], startMs: N, endMs: N, startKnown: B, endKnown: B, outcome: ['ok','error','cancelled','unknown'], executeWallMs: nullable(N), method: T }, 500),
+  series: array({ startMs: N, endMs: N, delayMs: nullable(N), cpuPercent: nullable(N), rssMb: nullable(N), gap: B }, 240),
+  cpu: nullable({ windowId: ID, sampleCount: I, totalWeightMs: N, startUs: 'timestamp', endUs: 'timestamp', anomalyCount: I, buckets: array({ kind: ['idle','gc','probe','core','extension','unattributed'], sourceId: nullable(ID), samples: I, weightMs: N }, 1030), hotspots: array({name:text(240),location:text(480),sourceId:nullable(ID),sampleMs:N},30) }),
+  findings: array({ id: ID, summary: text(180), evidence: ['timed','sampled','correlated','unknown'], sourceIds: array(ID, 16), spanIds: array(ID, 16), metricPaths: array(text(160), 16), limitations: T, nextStep: T }, 20),
+  overhead: { status: ['not-measured','measured','inconclusive'], scenario: T, baseline: nullable(summaryShape), light: nullable(summaryShape), cpu: nullable(summaryShape), reason: T },
+  retention: { originalDetails: nullable(I), retainedDetails: I, omittedDetails: I, strategy: T, rawProfileAvailable: B }
+};
+function assert(condition, message) { if (!condition) throw new Error(message); }
+// Reconstruct whitelisted fields; never treat input keys as writable object paths.
+function shape(value, spec, path = 'report') {
+  if (Array.isArray(spec)) { assert(spec.includes(value), `${path}: unsupported value`); return value; }
+  if (typeof spec === 'object') {
+    if ('nullable' in spec) return value === null ? null : shape(value, spec.nullable, path);
+    if ('text' in spec) { assert(typeof value === 'string' && value.length <= spec.text, `${path}: invalid text`); return value; }
+    if ('array' in spec) { assert(Array.isArray(value) && value.length <= spec.max, `${path}: array limit ${spec.max}`); return value.map((v,i) => shape(v,spec.array,`${path}[${i}]`)); }
+    assert(value !== null && typeof value === 'object' && !Array.isArray(value), `${path}: expected object`);
+    return Object.fromEntries(Object.entries(spec).map(([k,s]) => [k,shape(value[k],s,`${path}.${k}`)]));
+  }
+  if (spec === B) assert(typeof value === 'boolean', `${path}: expected boolean`);
+  else if (spec === ID) assert(typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,80}$/.test(value), `${path}: invalid ID`);
+  else if (spec === 'date') assert(typeof value === 'string' && value.length <= 80 && Number.isFinite(Date.parse(value)), `${path}: invalid date`);
+  else { assert(typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= (spec==='timestamp'?Number.MAX_SAFE_INTEGER:1e12) && (spec === 'signed' || value >= 0), `${path}: invalid number`); if (spec === I) assert(Number.isSafeInteger(value), `${path}: expected integer`); }
+  return value;
+}
+function indexed(rows, key = 'id') { const map = new Map(rows.map(x => [x[key],x])); assert(map.size === rows.length, `duplicate ${key}`); return map; }
+function ordered(values, label) { const known = values.filter(x => x !== null); assert(known.every((x,i) => !i || x >= known[i-1]), `${label}: unordered quantiles`); }
+function validateReport(input) {
+  if (input?.schemaVersion === 1) return validateV1(input);
+  const r = shape(input, REPORT_SHAPE);
+  const c = r.capture, m = r.metrics;
+  assert(c.requestedDurationMs > 0 && c.requestedDurationMs <= 60000, 'capture duration must be 1..60000ms');
+  assert(c.endMs >= c.startMs, 'capture: reversed bounds');
+  assert(!c.complete || (c.droppedEvents === 0 && c.gaps.length === 0), 'complete capture cannot have unknown/lost records');
+  assert(r.session.generation >= 1, 'generation must be positive');
+  const sources = indexed(r.sources), windows = indexed(r.windows), spans = indexed(r.spans), qualities = indexed(r.quality);
+  indexed(r.extensions,'sourceId'); indexed(r.findings); indexed(c.capabilities);
+  const inside = (a,b,label) => assert(a >= c.startMs && b >= a && b <= c.endMs + .01, `${label}: outside capture`);
+  for (const w of windows.values()) assert(w.startMs <= w.endMs, 'window: reversed bounds');
+  assert(windows.has('capture') && windows.get('capture').startMs === c.startMs && windows.get('capture').endMs === c.endMs, 'capture window mismatch');
+  for (const g of c.gaps) inside(g.startMs,g.endMs,'gap');
+  for (const s of sources.values()) assert(s.generation === r.session.generation, 'source generation mismatch');
+  for (const x of c.capabilities) {
+    assert((x.startMs === null) === (x.endMs === null), 'capability bounds must be paired');
+    if (x.startMs !== null) assert(x.startMs <= x.endMs, 'capability bounds reversed');
+    if (x.status !== 'valid') assert(x.reason.length > 0, 'capability needs reason');
+  }
+  const fields = new Set([...METRICS.map(k => `metrics.${k}`), 'cpu', 'series', 'spans']);
+  for (const x of r.extensions) for (const k of EXT_METRICS) fields.add(`extensions:${x.sourceId}:${k}`);
+  const qualityByField = new Map();
+  for (const q of qualities.values()) {
+    assert(fields.has(q.fieldPath), `quality: unknown field ${q.fieldPath}`);
+    assert(!qualityByField.has(q.fieldPath), 'duplicate quality field'); qualityByField.set(q.fieldPath,q);
+    assert(q.windowId === null || windows.has(q.windowId), 'quality: dangling window');
+    assert(q.status === 'valid' || q.reason.length > 0, 'quality needs reason');
+  }
+  const measured = (field,value) => {
+    const q = qualityByField.get(field); assert(q, `missing quality: ${field}`);
+    if (value === null) assert(q.status !== 'valid' && q.reason.length > 0, `${field}: null needs a reason`);
+    else assert(q.status !== 'unavailable' && q.windowId !== null, `${field}: measured value needs a window`);
+  };
+  for (const k of METRICS) measured(`metrics.${k}`,m[k]);
+  measured('cpu',r.cpu); measured('series',r.series); measured('spans',r.spans);
+  ordered([m.loopP50Ms,m.loopP95Ms,m.loopP99Ms,m.loopMaxMs],'loop');
+  if (m.loopSamples === null || m.loopSamples === 0) assert([m.loopP50Ms,m.loopP95Ms,m.loopP99Ms,m.loopMaxMs].every(v=>v===null), 'no loop samples: quantiles must be null');
+  if (m.startupMs !== null) assert(m.startupMs <= c.endMs - c.startMs + .01, 'startup exceeds capture');
+  for (const x of r.extensions) {
+    assert(sources.get(x.sourceId)?.kind === 'extension', 'extension: dangling source');
+    for (const k of EXT_METRICS) measured(`extensions:${x.sourceId}:${k}`,x[k]);
+    ordered([x.p95Ms,x.maxMs],'callback');
+    if (x.calls !== null && x.completed !== null && x.truncated !== null) assert(x.calls === x.completed + x.truncated, 'callback counts disagree');
+    if (x.completed === 0 || x.completed === null) assert(x.p95Ms === null && x.maxMs === null, 'no complete callbacks: quantiles must be null');
+  }
+  for (const s of spans.values()) {
+    const w = windows.get(s.windowId); assert(w, 'span: dangling window');
+    inside(s.startMs,s.endMs,'span'); assert(s.startMs >= w.startMs && s.endMs <= w.endMs + .01, 'span outside its window');
+    assert(s.sourceId === null || sources.has(s.sourceId), 'span: dangling source');
+    assert(s.endKnown || s.outcome === 'unknown', 'unfinished span must have unknown outcome');
+    assert(s.parentId === null || spans.has(s.parentId), 'span: dangling parent');
+    let p = s; const seen = new Set();
+    while (p) { assert(!seen.has(p.id), 'span parent cycle'); seen.add(p.id); p = spans.get(p.parentId); }
+  }
+  r.series.forEach((s,i) => { inside(s.startMs,s.endMs,'series'); assert(!i || s.startMs >= r.series[i-1].endMs, 'series overlap/out of order'); });
+  if (r.cpu) {
+    const p = r.cpu; assert(windows.has(p.windowId) && p.endUs >= p.startUs, 'cpu window invalid');
+    const keys = new Set(); let samples = 0, weight = 0;
+    for (const b of p.buckets) {
+      const key = `${b.kind}:${b.sourceId}`; assert(!keys.has(key), 'duplicate CPU bucket'); keys.add(key);
+      assert(b.kind === 'extension' ? sources.get(b.sourceId)?.kind === 'extension' : b.sourceId === null, 'invalid CPU source');
+      samples += b.samples; weight += b.weightMs;
+    }
+    for (const h of p.hotspots) assert((h.sourceId===null || sources.get(h.sourceId)?.kind==='extension') && h.sampleMs<=p.totalWeightMs+.01,'invalid CPU hotspot');
+    assert(p.hotspots.reduce((sum,h)=>sum+h.sampleMs,0)<=p.totalWeightMs+.01,'hotspot weights exceed CPU total');
+    assert(samples === p.sampleCount && Math.abs(weight-p.totalWeightMs) <= .01, 'CPU bucket conservation failed');
+    for (const kind of ['idle','gc','probe','core','unattributed']) assert(keys.has(`${kind}:null`), `missing CPU bucket ${kind}`);
+    for (const x of r.extensions) if (x.cpuSampleMs !== null) assert(Math.abs(x.cpuSampleMs - (p.buckets.find(b=>b.sourceId===x.sourceId)?.weightMs ?? 0)) <= .01, 'extension CPU mismatch');
+  }
+  for (const f of r.findings) {
+    assert(f.sourceIds.every(id=>sources.has(id)) && f.spanIds.every(id=>spans.has(id)) && f.metricPaths.every(p=>fields.has(p)), 'finding: dangling reference');
+    if (f.evidence === 'sampled') assert(r.cpu?.sampleCount > 0, 'sampled finding without samples');
+    if (f.evidence === 'timed') assert(f.spanIds.length > 0 || f.metricPaths.some(p=>qualityByField.get(p)?.status !== 'unavailable'), 'timed finding without evidence');
+  }
+  assert(r.retention.retainedDetails === r.spans.length, 'retention count mismatch');
+  if (r.retention.originalDetails !== null) assert(r.retention.originalDetails >= r.retention.retainedDetails + r.retention.omittedDetails, 'retention totals disagree');
+  if (r.overhead.status === 'measured') assert(['baseline','light','cpu'].every(k=>r.overhead[k]?.runs >= 20), 'measured overhead requires 20 runs per mode');
+  return r;
+}
+function parseReport(json) {
+  assert(new TextEncoder().encode(json).length <= MAX_REPORT_BYTES, 'report exceeds 1 MiB');
+  let input;
+  try { input = JSON.parse(json); }
+  catch { throw new Error('Invalid report JSON'); }
+  return validateReport(input);
+}
+
+// Rendering projection only. Exports retain the original validated v2, including all quality metadata.
+function viewReport(r) {
+  if (r.schemaVersion === 1) return r;
+  const sources = new Map(r.sources.map(s=>[s.id,s])), bucket = kind => r.cpu ? r.cpu.buckets.filter(b=>b.kind===kind).reduce((s,b)=>s+b.weightMs,0) : null;
+  const extensions = r.extensions.map(x=>({ ...x,id:x.sourceId,name:sources.get(x.sourceId).name,source:sources.get(x.sourceId).location,version:'unknown',purpose:'实测来源',signal:'neutral',evidence:x.cpuSampleMs!==null?'sampled':x.calls!==null?'timed':'unknown',note:r.quality.filter(q=>q.fieldPath.startsWith(`extensions:${x.sourceId}:`)).map(q=>`${q.fieldPath.split(':').at(-1)}: ${q.status} · ${q.method} · ${q.reason}`).join('\n'),hotspots:r.cpu?.hotspots.filter(h=>h.sourceId===x.sourceId)??[] }));
+  const span = s => ({ ...s,durationMs:s.endMs-s.startMs,extensionId:extensions.some(x=>x.id===s.sourceId)?s.sourceId:null,category:['import','factory'].includes(s.category)?'extension':['command','shortcut','renderer','mark','core'].includes(s.category)?'hook':s.category,evidence:'timed',note:`${s.method}；${s.startKnown?'起点已知':'起点截断'} / ${s.endKnown?'终点已知':'终点截断'}；parent=${s.parentId??'无'} ${s.parentMissingReason}；execute=${s.executeWallMs??'未采集'} ms`,outcome:s.endKnown?s.outcome:'incomplete' });
+  return { schemaVersion:2,demo:r.demo,session:{id:r.reportId,title:'pi 性能录制',recordedAt:r.generatedAt,durationMs:Math.max(r.capture.endMs,1),piVersion:r.session.piVersion??'unknown',runtime:r.session.runtime,platform:r.session.platform,startupBoundary:'预载后的已测导入/初始化；不包含 Node 早期启动，不代表真实输入就绪'},
+    metrics:{...r.metrics,coreCpuSampleMs:bucket('core'),gcCpuSampleMs:bucket('gc'),probeCpuSampleMs:bucket('probe'),unattributedCpuSampleMs:bucket('unattributed'),gcPauseMs:r.metrics.gcObservedMs},
+    capture:{...r.capture,overheadStatus:r.overhead.status,coverage:r.capture.capabilities.map(c=>({name:c.id,status:c.status==='valid'?'covered':c.status,note:`${c.method} · ${c.reason}`}))},
+    extensions,startup:r.spans.filter(s=>['import','factory'].includes(s.category)).map(span),operations:r.spans.filter(s=>!['import','factory'].includes(s.category)).map(span),
+    series:r.series.map(s=>({...s,atMs:s.endMs})),findings:r.findings.map(f=>({...f,title:f.summary,body:`${f.limitations} ${f.nextStep}`,level:'info',target:'quality',action:'检查证据与质量'})) };
+}
+
+return {validateReport,viewReport};})();</script>
+  <!-- report-code:end -->
+  <script>
+    'use strict';
+    // 内置演示与配套 JSON 使用相同场景；任何名称、计时都不来自真实 pi。
+    const DEMO = {
+      schemaVersion:1, demo:true,
+      session:{id:'demo-local-001',title:'启动与日常工具调用',recordedAt:'2026-11-13T08:20:00.000Z',durationMs:30000,piVersion:'1.5.2',runtime:'Node.js 24.22.2',platform:'macOS · arm64',startupBoundary:'到 session_start 处理结束；不代表真实可输入时刻'},
+      metrics:{startupMs:2460,loopP50Ms:21,loopP95Ms:28,loopP99Ms:112,loopMaxMs:184,loopSamples:1495,loopResolutionMs:20,cpuAveragePercent:16.8,coreCpuSampleMs:602,gcCpuSampleMs:150,unattributedCpuSampleMs:200,rssStartMb:188,rssEndMb:224,gcCount:8,gcPauseMs:31.8},
+      capture:{sampleIntervalUs:10000,droppedEvents:0,overheadStatus:'not-measured',coverage:[
+        {name:'启动分段',status:'partial',note:'未覆盖进程启动前和真实输入就绪时刻。'},
+        {name:'CPU 样本',status:'covered',note:'仅展示来源映射；数值为模拟，采样时间不是精确的 CPU 使用时间。'},
+        {name:'工具跨度',status:'covered',note:'包含异步等待，不直接等同于主线程阻塞。'},
+        {name:'扩展回调',status:'partial',note:'完整覆盖仍需核实版本适配与内部埋点。'},
+        {name:'采集开销对照',status:'unavailable',note:'未运行真实探针，未做开关采集的性能对照。'},
+        {name:'界面跳动',status:'excluded',note:'本期不做布局位移、滚动锚点和闪屏诊断。'}]},
+      extensions:[
+        {id:'project-indexer',name:'project-indexer',version:'0.8.2',purpose:'项目索引 · 示例扩展',source:'<example>/project-indexer/index.ts',startupMs:940,cpuSampleMs:970,calls:18,wallTotalMs:2400,p95Ms:96,maxMs:184,signal:'attention',evidence:'sampled',note:'启动导入较重，运行样本中 rebuildIndex 较突出。先在相同项目与缓存条件下复现，不凭排行榜直接禁用扩展。',hotspots:[{name:'rebuildIndex',location:'index.ts:84',sampleMs:610},{name:'walkWorkspace',location:'scanner.ts:32',sampleMs:240},{name:'其余已归因函数',location:'聚合项',sampleMs:120}]},
+        {id:'text-renderer',name:'text-renderer',version:'1.2.0',purpose:'文本处理 · 示例扩展',source:'<example>/text-renderer/index.ts',startupMs:160,cpuSampleMs:360,calls:482,wallTotalMs:820,p95Ms:4.2,maxMs:84,signal:'frequent',evidence:'sampled',note:'单次通常很短，但调用次数多。检查重复处理和缓存失效；这里只演示计算热点，不诊断界面跳动。',hotspots:[{name:'normalizeText',location:'transform.ts:51',sampleMs:280},{name:'其余已归因函数',location:'聚合项',sampleMs:80}]},
+        {id:'remote-tools',name:'remote-tools',version:'2.1.1',purpose:'远程工具 · 示例扩展',source:'<example>/remote-tools/index.ts',startupMs:130,cpuSampleMs:120,calls:42,wallTotalMs:11360,p95Ms:1480,maxMs:3120,signal:'waiting',evidence:'timed',note:'墙钟耗时包含远程请求等待。不能拿整个采集窗口的 CPU 样本推算某一次调用的 CPU 占比，也不能只因工具耗时长就判断 UI 卡顿。',hotspots:[{name:'decodeResult',location:'client.ts:107',sampleMs:120}]},
+        {id:'context-tools',name:'context-tools',version:'0.4.0',purpose:'上下文工具 · 示例扩展',source:'<example>/context-tools/index.ts',startupMs:75,cpuSampleMs:60,calls:22,wallTotalMs:180,p95Ms:16,maxMs:28,signal:'neutral',evidence:'sampled',note:'当前示例中没有突出热点，不等于所有场景都已覆盖。',hotspots:[{name:'selectContext',location:'index.ts:26',sampleMs:60}]},
+        {id:'session-labels',name:'session-labels',version:'1.0.3',purpose:'会话标签 · 示例扩展',source:'<example>/session-labels/index.ts',startupMs:45,cpuSampleMs:38,calls:12,wallTotalMs:65,p95Ms:6,maxMs:9,signal:'neutral',evidence:'sampled',note:'这里展示一次采集，不是长期健康评分。',hotspots:[{name:'formatLabel',location:'index.ts:18',sampleMs:38}]}
+      ],
+      startup:[
+        {id:'boot',name:'核心启动',startMs:0,durationMs:220,category:'core',extensionId:null,evidence:'timed',note:'示意已测边界，不包括探针就绪前的全部活动。'},
+        {id:'resources',name:'配置与资源发现',startMs:220,durationMs:310,category:'core',extensionId:null,evidence:'timed',note:'示意设置读取与资源路径解析。'},
+        {id:'index-import',name:'project-indexer · 模块导入',startMs:530,durationMs:720,category:'extension',extensionId:'project-indexer',evidence:'timed',note:'真实 PI_TIMING 差值可能夹杂前置工作，须注明边界。'},
+        {id:'index-factory',name:'project-indexer · 初始化',startMs:1250,durationMs:220,category:'extension',extensionId:'project-indexer',evidence:'timed',note:'factory 的完整墙钟跨度可能包含异步初始化。'},
+        {id:'other-extensions',name:'其余 4 个扩展',startMs:1470,durationMs:410,category:'extension',extensionId:null,evidence:'timed',note:'示意其余扩展的导入和初始化聚合。'},
+        {id:'restore',name:'会话恢复',startMs:1880,durationMs:390,category:'core',extensionId:null,evidence:'timed',note:'示意会话读取与状态重建。'},
+        {id:'session-start',name:'session_start 处理',startMs:2270,durationMs:190,category:'core',extensionId:null,evidence:'timed',note:'不冒充用户已看到界面或能输入的时刻。'}
+      ],
+      series:[[0,22,22,188],[2000,24,32,212],[4000,21,14,215],[6000,22,10,210],[8000,28,13,213],[10000,23,17,215],[12300,184,68,224],[13000,86,43,226],[14000,23,12,219],[16000,24,10,222],[18000,54,21,224],[20000,25,12,226],[22000,28,11,223],[24000,112,44,228],[26000,24,13,221],[28000,22,8,223],[30000,23,6,224]].map(([atMs,delayMs,cpuPercent,rssMb])=>({atMs,delayMs,cpuPercent,rssMb})),
+      operations:[
+        {id:'op-context',name:'准备上下文',startMs:3400,durationMs:28,category:'hook',extensionId:'context-tools',evidence:'timed',outcome:'ok',note:'before_agent_start 回调的示意跨度。'},
+        {id:'op-model-1',name:'模型请求与流式响应',startMs:3500,durationMs:6900,category:'model',extensionId:null,evidence:'timed',outcome:'ok',note:'包含服务端计算、网络和本地处理，不称为纯网络延迟。'},
+        {id:'op-remote',name:'远程搜索',startMs:7700,durationMs:3120,category:'tool',extensionId:'remote-tools',evidence:'timed',outcome:'ok',note:'异步工具墙钟耗时较长，界面仍可能完全可交互。'},
+        {id:'op-index',name:'重建项目索引',startMs:12260,durationMs:184,category:'hook',extensionId:'project-indexer',evidence:'sampled',outcome:'ok',note:'与事件循环峰值接近，是采样支持的候选热点；真实因果仍需受控复现。'},
+        {id:'op-read',name:'批量读取文件',startMs:13200,durationMs:620,category:'tool',extensionId:'context-tools',evidence:'timed',outcome:'ok',note:'完整跨度可能包含文件 I/O 等待。'},
+        {id:'op-transform',name:'流式文本归一化',startMs:17800,durationMs:84,category:'hook',extensionId:'text-renderer',evidence:'timed',outcome:'ok',note:'高频回调中一次较长执行的示意，不涉及视觉跳动检测。'},
+        {id:'op-model-2',name:'后续模型请求',startMs:19200,durationMs:7600,category:'model',extensionId:null,evidence:'timed',outcome:'ok',note:'与其他操作可能并行，不能直接相加得到总时间。'},
+        {id:'op-write',name:'保存会话标签',startMs:24020,durationMs:9,category:'hook',extensionId:'session-labels',evidence:'correlated',outcome:'ok',note:'故意展示仅时间接近的操作：不能因它靠近峰值，就认定它是原因。'},
+        {id:'op-gc',name:'垃圾回收',startMs:24700,durationMs:12.4,category:'gc',extensionId:null,evidence:'timed',outcome:'ok',note:'GC 观测本身不归罪于任何单一扩展。'}
+      ],
+      findings:[
+        {id:'finding-startup',level:'attention',title:'先检查项目索引的启动工作',body:'project-indexer 的导入与初始化共 940 ms，占已测启动区间约 38%。',evidence:'timed',target:'startup',action:'查看启动分布'},
+        {id:'finding-loop',level:'attention',title:'12.3 秒附近值得重点复现',body:'事件循环延迟峰值为 184 ms；对应时段的索引计算是采样支持的候选热点。',evidence:'sampled',target:'timeline',action:'打开操作时间线'},
+        {id:'finding-wait',level:'info',title:'长工具调用不一定让 pi 卡顿',body:'远程搜索持续 3.12 s。这是墙钟跨度，不能直接当作主线程阻塞或 CPU 用时。',evidence:'correlated',target:'extensions',action:'分别查看两类耗时'}
+      ]
+    };
+    const TITLES={overview:['性能诊断概览','先定位值得排查的瓶颈，再看它们的计时与采样证据。'],startup:['启动分析','拆开启动阶段，找到资源加载与扩展初始化的主要开销。'],extensions:['扩展表现','把启动、CPU 样本与异步墙钟耗时放在正确的位置比较。'],timeline:['操作时间线','还原当时发生了什么，不把时间相关直接当作因果。'],quality:['采集质量','了解哪些数据被记录、哪些仍未知，以及诊断本身的边界。']};
+    const NAV_LABELS={overview:'诊断概览',startup:'启动分析',extensions:'扩展表现',timeline:'操作时间线',quality:'采集质量'};
+    const EVIDENCE={timed:['直接计时','teal'],sampled:['采样支持','indigo'],correlated:['仅时间相关','amber'],unknown:['尚未覆盖','']};
+    const SIGNALS={attention:['建议关注','amber'],frequent:['高频调用','indigo'],waiting:['含长等待','teal'],neutral:['未见突出热点','']};
+    const COVERAGE={covered:['报告称已覆盖','teal'],partial:['部分覆盖','amber'],unavailable:['未覆盖',''],excluded:['本期排除','']};
+    const CATEGORY={core:'核心 / 资源',extension:'扩展启动',hook:'扩展回调',tool:'工具执行',model:'模型请求',gc:'垃圾回收'};
+    const $=id=>document.getElementById(id);
+    const nf=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
+    const dateFormat=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+    const num=value=>value===null||value===undefined?'—':nf.format(value);
+    const duration=value=>value===null||value===undefined?'未采集':value>=1000?`${num(value/1000)} s`:`${num(value)} ms`;
+    let report,originalReport,ui={view:'overview',series:'delay',q:'',filter:'all',sort:'cpu',type:'all',range:'all'},toastTimer;
+    function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;}
+    function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','icon small');svg.setAttribute('aria-hidden','true');const use=document.createElementNS(svg.namespaceURI,'use');use.setAttribute('href',`#i-${name}`);svg.append(use);return svg;}
+    function badge(kind){const [label,color]=EVIDENCE[kind]||EVIDENCE.unknown;return el('span',`badge ${color}`,label);}
+    function empty(target,title,description){const block=el('div','empty');block.append(el('strong','',title),el('span','',description));target.replaceChildren(block);}
+    function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,3500);}
+
+    function totals(){
+      const extension=report.extensions.reduce((sum,x)=>sum+(x.cpuSampleMs??0),0),extensionComplete=report.extensions.every(x=>x.cpuSampleMs!==null);
+      const buckets=[{name:extensionComplete?'扩展':'扩展（已知）',value:extension,color:'#687be0'},{name:'pi 核心',value:report.metrics.coreCpuSampleMs,color:'#4eab9d'},{name:'GC',value:report.metrics.gcCpuSampleMs,color:'#ddb46c'},{name:'未归因',value:report.metrics.unattributedCpuSampleMs,color:'#c2cadb'}];
+      if(originalReport.schemaVersion===2)buckets.push({name:'诊断探针',value:report.metrics.probeCpuSampleMs,color:'#a77bd8'});
+      const complete=extensionComplete&&buckets.every(x=>x.value!==null);
+      return {extension,buckets,complete,total:complete?buckets.reduce((sum,x)=>sum+x.value,0):null};
+    }
+    function setMetric(target,value,unit){const node=$(target);node.replaceChildren(document.createTextNode(value),el('span','',unit));}
+    function smallMetric(title,value,detail){const card=el('article','metric');card.append(el('div','metric-title',title),el('div','metric-value',value),el('div','metric-detail',detail));return card;}
+    function renderHeader(){
+      const meta=$('session-meta');meta.replaceChildren(el('span','session-title',report.session.title));
+      for(const value of [`pi ${report.session.piVersion}`,report.session.runtime,report.session.platform,`采集 ${duration(report.session.durationMs)}`,`${dateFormat.format(new Date(report.session.recordedAt))} · 本地时间`])meta.append(el('span','',value));
+      const source=$('source-label');source.replaceChildren(el('strong','',report.demo?'演示数据':'已导入数据'),document.createTextNode(report.demo?' · 扩展名称与数值均为虚构，未采集你的 pi。':' · 由文件提供；本页面未连接 pi，也不核验采集真实性。'));
+      $('schema-label').textContent=`REPORT SCHEMA v${originalReport.schemaVersion}`;
+      const attention=report.findings.filter(x=>x.level==='attention').length;$('attention-tag').textContent=attention?`${num(attention)} 项建议关注`:'查看证据与覆盖范围';
+    }
+    function renderOverview(){
+      const m=report.metrics,t=totals();setMetric('metric-startup',m.startupMs===null?'—':num(m.startupMs/1000),'s');
+      $('metric-startup-note').textContent=`${num(report.startup.length)} 个观测阶段 · ${num(report.extensions.length)} 个扩展`;
+      setMetric('metric-loop',num(m.loopP95Ms),'ms');$('metric-loop-note').textContent=`P99 ${duration(m.loopP99Ms)} · 最大 ${duration(m.loopMaxMs)}`;
+      setMetric('metric-cpu',t.total?num(t.extension/t.total*100):'—','%');$('metric-cpu-note').textContent=!t.complete?'来源数据不完整 · 暂不计算占比':t.total?`扩展样本 ${duration(t.extension)} / 总计 ${duration(t.total)}`:'非空闲样本为 0 · 暂不计算占比';
+      const delta=m.rssStartMb!==null&&m.rssEndMb!==null?m.rssEndMb-m.rssStartMb:null;setMetric('metric-memory',delta===null?'—':`${delta>=0?'+':''}${num(delta)}`,'MB');$('metric-memory-note').textContent=`RSS ${num(m.rssStartMb)} → ${num(m.rssEndMb)} MB`;
+      let offset=0;const stops=t.buckets.map(b=>{const start=offset;offset+=t.total?b.value/t.total*100:0;return `${b.color} ${start}% ${offset}%`;});$('cpu-donut').style.background=t.total?`conic-gradient(${stops.join(',')})`:'#e8ecf4';
+      $('cpu-donut-value').textContent=t.total?`${num(t.extension/t.total*100)}%`:'—';$('cpu-total').textContent=!t.complete?'来源数据不完整':t.total?`${duration(t.total)} 归一化样本时间`:'已记录的非空闲样本为 0';
+      $('cpu-donut').setAttribute('aria-label',`${t.complete?'':'占比未计算。'}${t.buckets.map(b=>`${b.name} ${duration(b.value)}`).join('，')}`);
+      $('cpu-legend').replaceChildren(...t.buckets.map(b=>{const item=el('div','legend-item'),mark=el('span','legend-mark');mark.style.background=b.color;item.append(mark,document.createTextNode(b.name),el('strong','',t.total?`${num(b.value/t.total*100)}%`:duration(b.value)));return item;}));
+      const findings=$('findings-list');findings.replaceChildren();if(!report.findings.length)empty(findings,'没有报告结论','没有结论不等于没有性能问题，请检查采集质量。');
+      for(const f of report.findings){const row=el('div','finding'),body=el('div','finding-body'),title=el('div','finding-title');title.append(el('h3','',f.title),badge(f.evidence));const link=el('a','',`${f.action} →`);link.href=`#${f.target}`;body.append(title,el('p','',f.body),link);row.append(el('span',`finding-symbol ${f.level==='info'?'info':''}`,f.level==='info'?'i':'!'),body);findings.append(row);}
+      renderRanking($('ranking-list'),'cpuSampleMs',5);renderTrend();
+    }
+    function renderRanking(target,key,limit){
+      target.replaceChildren();const rows=[...report.extensions].sort((a,b)=>(b[key]??-1)-(a[key]??-1)).slice(0,limit);if(!rows.length){empty(target,'暂无扩展记录','可以导入包含 extensions 的报告。');return;}
+      const total=report.extensions.reduce((sum,x)=>sum+(x[key]??0),0);
+      rows.forEach((x,i)=>{const row=el('div','ranking-row'),middle=el('div'),button=el('button','name-button mono',x.name);button.dataset.extension=x.id;const track=el('div','mini-track'),fill=el('div','mini-fill');fill.style.width=`${total?(x[key]??0)/total*100:0}%`;track.append(fill);middle.append(button,track);const value=el('div','rank-value',duration(x[key]));value.append(el('small','',x[key]===null?'未采集':total?`${num(x[key]/total*100)}% · 有值记录占比`:'已测得 0'));row.append(el('span','rank-index',String(i+1).padStart(2,'0')),middle,value);target.append(row);});
+    }
+    function renderTrend(){
+      const mode={delay:{key:'delayMs',unit:'ms',label:'区间内事件循环最大延迟',color:'#687be0'},cpu:{key:'cpuPercent',unit:'%',label:'区间 CPU 使用率',color:'#259888'},memory:{key:'rssMb',unit:'MB',label:'区间 RSS 内存',color:'#687be0'}}[ui.series];
+      document.querySelectorAll('[data-series]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.series===ui.series)));
+      const target=$('trend-chart'),points=report.series.filter(p=>p[mode.key]!==null);target.replaceChildren();$('chart-caption').textContent=`${mode.label} · ${num(points.length)} 个聚合点`;
+      $('chart-footnote').textContent=ui.series==='delay'?`分辨率 ${duration(report.metrics.loopResolutionMs)}；图表聚合点不用于重算 P95 / P99。`:ui.series==='cpu'?'CPU 使用率与代码采样是不同指标；使用率可因多线程超过 100%。':'RSS 是进程驻留内存；单次上升不足以证明泄漏。';
+      if(!points.length){empty(target,'暂无趋势数据','该指标未采集，或 series 为空。');return;}
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 760 218');svg.setAttribute('class','chart');svg.setAttribute('role','img');svg.setAttribute('aria-label',`${mode.label}，共 ${points.length} 个聚合点，最大 ${num(Math.max(...points.map(p=>p[mode.key])))} ${mode.unit}`);
+      const add=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));if(text!==undefined)n.textContent=text;svg.append(n);return n;};
+      const maxValue=Math.max(...points.map(p=>p[mode.key]),1),rawStep=maxValue*1.15/5,power=10**Math.floor(Math.log10(rawStep)),scaled=rawStep/power,step=(scaled<=1?1:scaled<=2?2:scaled<=5?5:10)*power,top=Math.ceil(maxValue*1.15/step)*step,x=t=>48+t/report.session.durationMs*696,y=v=>179-v/top*157;
+      for(let i=0;i<=Math.round(top/step);i++){const v=step*i,yy=y(v);add('line',{x1:48,x2:744,y1:yy,y2:yy,stroke:'#e9edf5','stroke-dasharray':i?'3 4':'none'});add('text',{x:38,y:yy+3,'text-anchor':'end',fill:'#617087','font-size':10},num(v));}
+      add('text',{x:48,y:11,fill:'#617087','font-size':10},mode.unit);
+      for(let i=0;i<=6;i++){const t=report.session.durationMs*i/6;add('text',{x:x(t),y:204,'text-anchor':i===0?'start':i===6?'end':'middle',fill:'#617087','font-size':10},`${num(t/1000)} s`);}
+      let segment=false;const path=report.series.map(p=>{if(p[mode.key]===null||p.gap){segment=false;return '';}const part=`${segment?'L':'M'}${x(p.atMs).toFixed(2)} ${y(p[mode.key]).toFixed(2)}`;segment=true;return part;}).join(' ');
+      add('path',{d:path,fill:'none',stroke:mode.color,'stroke-width':2.2,'stroke-linejoin':'round','stroke-linecap':'round'});
+      points.forEach(p=>{const circle=add('circle',{cx:x(p.atMs),cy:y(p[mode.key]),r:p[mode.key]===maxValue?4.5:2.6,fill:mode.color,stroke:'#fff','stroke-width':1.5});const title=document.createElementNS(ns,'title');title.textContent=`${num(p.atMs/1000)} s · ${num(p[mode.key])} ${mode.unit}`;circle.append(title);});
+      target.append(svg);
+    }
+    function axis(start,end){const row=el('div','time-axis'),ticks=el('div','axis-ticks');for(let i=0;i<5;i++)ticks.append(el('span','',`${num((start+(end-start)*i/4)/1000)} s`));row.append(el('span','','阶段 / 操作'),ticks,el('span','','完整时长'));return row;}
+    function spanRow(item,start,end,kind){
+      const row=el('div','time-row'),label=el('div','time-label');label.append(icon(item.category==='tool'?'layers':item.category==='model'?'pulse':'clock'),el('span','',item.name));
+      const track=el('div','bar-track'),bar=el('button',`span-bar ${item.category}`),range=Math.max(end-start,1),left=Math.max(item.startMs,start),right=Math.min(item.startMs+item.durationMs,end);
+      bar.style.left=`${Math.min(99.2,Math.max(0,(left-start)/range*100))}%`;bar.style.width=`${Math.max(0,(right-left)/range*100)}%`;bar.dataset.span=item.id;bar.dataset.spanKind=kind;
+      bar.setAttribute('aria-label',`${item.name}，开始 ${duration(item.startMs)}，持续 ${duration(item.durationMs)}，查看详情`);bar.title=`${item.name} · ${duration(item.durationMs)}`;track.append(bar);row.append(label,track,el('span','time-value',duration(item.durationMs)));return row;
+    }
+    function renderStartup(){
+      const target=$('startup-waterfall'),end=report.metrics.startupMs??Math.max(0,...report.startup.map(x=>x.startMs+x.durationMs));$('startup-boundary').textContent=report.session.startupBoundary;
+      $('startup-summary').replaceChildren(smallMetric('已测启动区间',duration(report.metrics.startupMs),'只代表报告声明的边界'),smallMetric('扩展启动记录',`${num(report.extensions.filter(x=>x.startupMs!==null).length)} 个`,'导入 / 初始化聚合值'),smallMetric('最长阶段',report.startup.length?duration(Math.max(...report.startup.map(x=>x.durationMs))):'未采集','按已记录的单阶段比较'),smallMetric('完整输入就绪','未覆盖','不把 session_start 当作已可输入'));
+      target.replaceChildren();if(!report.startup.length)empty(target,'暂无启动阶段','仅采集运行过程时，启动记录可以为空。');else{target.append(axis(0,end));report.startup.forEach(x=>target.append(spanRow(x,0,end,'startup')));}
+      renderRanking($('startup-ranking'),'startupMs',50);
+    }
+    function renderExtensions(){
+      $('extension-search').value=ui.q;$('extension-filter').value=ui.filter;$('extension-sort').value=ui.sort;
+      const key={cpu:'cpuSampleMs',startup:'startupMs',wall:'wallTotalMs',calls:'calls'}[ui.sort];const q=ui.q.trim().toLocaleLowerCase('zh-CN');
+      const rows=report.extensions.filter(x=>(ui.filter==='all'||x.signal===ui.filter)&&`${x.name} ${x.purpose}`.toLocaleLowerCase('zh-CN').includes(q)).sort((a,b)=>(b[key]??-1)-(a[key]??-1));
+      const target=$('extension-table-body');target.replaceChildren();
+      for(const x of rows.slice(0,50)){const tr=el('tr'),name=el('td'),button=el('button','name-button mono',x.name);button.dataset.extension=x.id;name.append(button,el('span','cell-sub',x.purpose));tr.append(name);for(const value of [duration(x.startupMs),duration(x.cpuSampleMs),x.calls===null?'未采集':num(x.calls),duration(x.wallTotalMs),`${duration(x.p95Ms)} / ${duration(x.maxMs)}`])tr.append(el('td','table-num',value));const tag=el('td');tag.append(el('span',`badge ${SIGNALS[x.signal][1]}`,SIGNALS[x.signal][0]));tr.append(tag);target.append(tr);}
+      if(!rows.length){const td=el('td');td.colSpan=7;empty(td,'没有匹配的扩展','试试清空搜索或切换到“全部线索”。');const tr=el('tr');tr.append(td);target.append(tr);}
+      $('extension-count').textContent=`匹配 ${num(rows.length)} / 共 ${num(report.extensions.length)} 个扩展${rows.length>50?' · 仅显示前 50 个，请缩小搜索范围':''}`;
+    }
+    function renderTimeline(){
+      document.querySelectorAll('[data-type]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.type===ui.type)));$('timeline-range').value=ui.range;
+      const third=report.session.durationMs/3,[start,end]=ui.range==='first'?[0,third]:ui.range==='middle'?[third,third*2]:ui.range==='last'?[third*2,report.session.durationMs]:[0,report.session.durationMs];
+      const rows=report.operations.filter(x=>(ui.type==='all'||x.category===ui.type)&&x.startMs<end&&x.startMs+x.durationMs>=start).sort((a,b)=>a.startMs-b.startMs);
+      const target=$('operations-waterfall');target.replaceChildren();$('timeline-count').textContent=`${num(rows.length)} 个匹配操作 · ${duration(start)} — ${duration(end)}${rows.length>60?' · 只展示前 60 个，请缩小范围':''}`;
+      if(!rows.length)empty(target,'这个范围没有操作','切换操作类型或扩大时间范围。');else{target.append(axis(start,end));rows.slice(0,60).forEach(x=>target.append(spanRow(x,start,end,'operation')));}
+    }
+    function renderQuality(){
+      $('quality-summary').replaceChildren(smallMetric('CPU 采样间隔',report.capture.sampleIntervalUs===null?'未采集':`${num(report.capture.sampleIntervalUs/1000)} ms`,'这是采样配置，不是精度保证'),smallMetric('丢失事件',report.capture.droppedEvents===null?'无法确认':num(report.capture.droppedEvents),report.capture.droppedEvents?'数据不完整，谨慎解释缺失区间':'报告声明值，不代表看板已核验'),smallMetric('事件循环样本',num(report.metrics.loopSamples),`分辨率 ${duration(report.metrics.loopResolutionMs)}`),smallMetric('GC 观测',`${num(report.metrics.gcCount)} 次`,`累计 GC 观测时长 ${duration(report.metrics.gcPauseMs)}`));
+      const target=$('coverage-list');target.replaceChildren();for(const x of report.capture.coverage){const item=el('div','coverage-item'),title=el('div','coverage-title');title.append(el('span','',x.name),el('span',`badge ${COVERAGE[x.status][1]}`,COVERAGE[x.status][0]));item.append(title,el('p','',x.note));target.append(item);}if(!report.capture.coverage.length)empty(target,'没有覆盖声明','缺少覆盖信息时，不推断为全部已覆盖。');
+      const detail=$('quality-details');detail.replaceChildren();
+      if(originalReport.schemaVersion===2){const r=originalReport;detail.append(el('p','',`收尾完整：${r.capture.complete?'是（不代表全覆盖）':'否 / 无法确认'}；窗口 ${duration(r.capture.startMs)} — ${duration(r.capture.endMs)}`),el('p','',`${r.session.adapter} · ${r.session.entryKind} · hash ${r.session.entryHash}`),el('p','',`CPU 时钟：${r.clock.profilerAlignment}；外部误差：${duration(r.clock.externalErrorMs)}；未对齐时不精确叠图`),el('p','',`明细保留 ${r.retention.retainedDetails}，省略 ${r.retention.omittedDetails}；${r.retention.strategy}`));for(const gap of r.capture.gaps)detail.append(el('p','',`缺口 ${duration(gap.startMs)} — ${duration(gap.endMs)}：${gap.reason}`));for(const q of r.quality){const row=el('p','');row.append(el('strong','',`${q.fieldPath} · ${q.status}`),document.createTextNode(` · ${q.method} · window=${q.windowId??'无'} · ${q.reason}`));detail.append(row);}const o=r.overhead;$('overhead-status').textContent=o.status;$('overhead-details').replaceChildren(el('p','',o.scenario),el('p','',o.reason));for(const key of ['baseline','light','cpu'])if(o[key])$('overhead-details').append(el('p','',`${key}: ${JSON.stringify(o[key])}`));}
+      else{detail.append(el('p','','legacy v1：未知次数、尾部完整性、探针 CPU 与时钟误差无法完整表达；不能当成 v2 实测报告。'));$('overhead-status').textContent='尚未实测';$('overhead-details').replaceChildren(el('p','','旧报告未提供采集开销对照。'));}
+    }
+    function openDialog(title,subtitle,eyebrow){$('dialog-title').textContent=title;$('dialog-subtitle').textContent=subtitle;$('dialog-eyebrow').textContent=eyebrow;$('dialog-content').replaceChildren();if(!$('detail-dialog').open)$('detail-dialog').showModal();else $('dialog-close').focus();return $('dialog-content');}
+    function detailStat(title,value){const item=el('div','detail-stat');item.append(el('span','',title),el('strong','',value));return item;}
+    function showExtension(id){
+      const x=report.extensions.find(x=>x.id===id);if(!x)return;const body=openDialog(x.name,`${x.purpose} · v${x.version}`,report.demo?'EXTENSION DETAIL · 模拟数据':'EXTENSION DETAIL · 导入数据');body.append(badge(x.evidence),el('code','path',x.source));
+      const grid=el('div','detail-grid');for(const [label,value] of [['启动耗时',duration(x.startupMs)],['CPU 样本时间',duration(x.cpuSampleMs)],['回调调用次数',num(x.calls)],['回调墙钟合计',duration(x.wallTotalMs)],['回调 P95',duration(x.p95Ms)],['最长运行回调',duration(x.maxMs)]])grid.append(detailStat(label,value));body.append(grid,el('h3','','如何解释'),el('p','',x.note),el('h3','','CPU 采样热点'));
+      if(!x.hotspots.length)body.append(el('p','','没有函数级样本，不等于不存在热点。'));for(const h of x.hotspots){const row=el('div','hotspot-row'),left=el('div','mono',h.name);left.append(el('small','',h.location));row.append(left,el('strong','number',duration(h.sampleMs)));body.append(row);}body.append(el('p','','CPU 样本为整个采集窗口的归因估算，墙钟跨度可能重叠或包含等待，不能直接相除得到某次操作的 CPU 占比。'));
+    }
+    function showSpan(id,kind){
+      const x=(kind==='startup'?report.startup:report.operations).find(x=>x.id===id);if(!x)return;const extension=report.extensions.find(e=>e.id===x.extensionId),body=openDialog(x.name,`${CATEGORY[x.category]} · ${extension?.name??'核心 / 聚合 / 未指定扩展'}`,report.demo?'SPAN DETAIL · 模拟数据':'SPAN DETAIL · 导入数据');body.append(badge(x.evidence));const grid=el('div','detail-grid');grid.append(detailStat('相对开始',duration(x.startMs)),detailStat('墙钟跨度',duration(x.durationMs)),detailStat('相对结束',duration(x.startMs+x.durationMs)));body.append(grid,el('h3','','边界与证据'),el('p','',x.note));if(x.outcome)body.append(el('p','',`结束状态：${{ok:'正常结束',error:'错误',cancelled:'已取消',unknown:'未知',incomplete:'未完整采集'}[x.outcome]}`));if(extension){const button=el('button','btn',`查看 ${extension.name}`);button.dataset.extension=extension.id;button.style.marginTop='16px';body.append(button);}body.append(el('p','','本条不会自动触发任何工具重放，也不会禁用或修改扩展。'));
+    }
+    function showHelp(){
+      const body=openDialog('一份 HTML，多份诊断数据','固定界面读取聚合 JSON；无需服务器，也不会连接 pi。','DATA INTERFACE · v1 / v2');
+      body.append(el('h3','','查看与传入数据'));const list=el('ol','help-list');for(const text of ['直接打开 dashboard.html，先查看内置演示。','点击“导入 JSON”，选择配套 example-report.json 或符合 v1 / v2 契约的报告。','在同一页面上下文中，也可以调用 window.PiPerfView.load(reportObject)。','使用“导出 JSON”保存当前标准化报告；刷新页面不会保留导入的数据。'])list.append(el('li','',text));body.append(list,el('code','','window.PiPerfView.load(reportObject)'),el('h3','','安全边界'),el('p','','只接受小于等于 1 MiB 的聚合 JSON 文件。未知字段会被忽略，文本按纯文本展示。没有 fetch、WebSocket、postMessage 监听或自动运行的脚本入口；不直接读取原始 .cpuprofile。'),el('h3','','查看器的边界'),el('p','','真实采集通过 pi-perf 独立命令进行；此页面不连接进程，没有实时轮询、自动刷新和自动修复。开销与覆盖以报告声明为准。界面跳动诊断已明确排除。'));
+      const link=el('a','btn','阅读完整设计文档');link.href='../docs/contract.md';link.style.marginTop='18px';body.append(link);
+    }
+    function applyRoute(){
+      const previousView=ui.view,raw=location.hash.slice(1),[view,params='']=raw.split('?'),query=new URLSearchParams(params);
+      ui.view=Object.hasOwn(TITLES,view)?view:'overview';ui.series=['delay','cpu','memory'].includes(query.get('metric'))?query.get('metric'):'delay';ui.q=(query.get('q')||'').slice(0,480);ui.filter=['all',...Object.keys(SIGNALS)].includes(query.get('signal'))?query.get('signal'):'all';ui.sort=['cpu','startup','wall','calls'].includes(query.get('sort'))?query.get('sort'):'cpu';ui.type=['all','hook','tool','model','gc'].includes(query.get('type'))?query.get('type'):'all';ui.range=['all','first','middle','last'].includes(query.get('range'))?query.get('range'):'all';
+      for(const name of Object.keys(TITLES))$(`view-${name}`).hidden=name!==ui.view;
+      document.querySelectorAll('.nav [data-view]').forEach(a=>{if(a.dataset.view===ui.view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+      $('page-title').textContent=TITLES[ui.view][0];$('page-description').textContent=TITLES[ui.view][1];$('breadcrumb-current').textContent=NAV_LABELS[ui.view];document.title=`${NAV_LABELS[ui.view]} · pi perf 离线报告`;
+      if(report){renderTrend();renderExtensions();renderTimeline();if(previousView!==ui.view){window.scrollTo(0,0);$('page-title').focus({preventScroll:true});}}
+    }
+    function saveRoute(){const q=new URLSearchParams();if(ui.series!=='delay')q.set('metric',ui.series);if(ui.q)q.set('q',ui.q);if(ui.filter!=='all')q.set('signal',ui.filter);if(ui.sort!=='cpu')q.set('sort',ui.sort);if(ui.type!=='all')q.set('type',ui.type);if(ui.range!=='all')q.set('range',ui.range);history.replaceState(null,'',`#${ui.view}${q.size?'?'+q.toString():''}`);}
+    function load(input){const next=ReportApi.validateReport(input);const projection=ReportApi.viewReport(next);originalReport=next;report=projection;$('load-error').hidden=true;if($('detail-dialog').open)$('detail-dialog').close();renderHeader();renderOverview();renderStartup();renderExtensions();renderTimeline();renderQuality();applyRoute();}
+    window.PiPerfView=Object.freeze({load,getReport:()=>structuredClone(originalReport)});
+    document.querySelector('.skip-link').addEventListener('click',event=>{event.preventDefault();$('main').focus();$('main').scrollIntoView();});
+    $('import-button').addEventListener('click',()=>$('file-input').click());
+    $('file-input').addEventListener('change',async event=>{const file=event.target.files[0];if(!file)return;try{if(file.size>1024*1024)throw new Error('文件超过 1 MiB，请先由分析器聚合或裁剪数据');const data=JSON.parse(await file.text());load(data);toast('已载入报告；数据仅在当前页面内存中');}catch(error){$('load-error').textContent=`导入失败：${error instanceof SyntaxError?'文件不是有效 JSON，请使用配套示例格式':error.message}。原有报告未改变。`;$('load-error').hidden=false;}finally{event.target.value='';}});
+    $('export-button').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(originalReport,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=`pi-perf-${report.session.id}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('已发起 JSON 下载');});
+    $('reset-button').addEventListener('click',()=>{history.replaceState(null,'','#overview');ui={view:'overview',series:'delay',q:'',filter:'all',sort:'cpu',type:'all',range:'all'};load(DEMO);toast('已恢复模拟数据');});
+    $('dialog-close').addEventListener('click',()=>$('detail-dialog').close());
+    $('extension-search').addEventListener('input',event=>{ui.q=event.target.value;saveRoute();renderExtensions();});
+    $('extension-filter').addEventListener('change',event=>{ui.filter=event.target.value;saveRoute();renderExtensions();});
+    $('extension-sort').addEventListener('change',event=>{ui.sort=event.target.value;saveRoute();renderExtensions();});
+    $('timeline-range').addEventListener('change',event=>{ui.range=event.target.value;saveRoute();renderTimeline();});
+    document.addEventListener('click',event=>{if(!(event.target instanceof Element))return;const target=event.target.closest('[data-extension],[data-span],[data-series],[data-type],[data-action]');if(!target)return;if(target.dataset.extension)showExtension(target.dataset.extension);else if(target.dataset.span)showSpan(target.dataset.span,target.dataset.spanKind);else if(target.dataset.series){ui.series=target.dataset.series;saveRoute();renderTrend();}else if(target.dataset.type){ui.type=target.dataset.type;saveRoute();renderTimeline();}else if(target.dataset.action==='help')showHelp();});
+    window.addEventListener('hashchange',applyRoute);
+    applyRoute();load(DEMO);
+  </script>
+</body>
+</html>
