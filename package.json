@@ -5,7 +5,12 @@
   "type": "module",
   "bin": { "pi-perf": "src/cli.js" },
   "engines": { "node": ">=22.19.0" },
-  "files": ["src/", "scripts/", "viewer/dashboard.html", "viewer/example-report.json", "docs/", "README.md", "LICENSE"],
+  "files": [
+    "src/", "scripts/", "viewer/dashboard.html", "viewer/example-report.json",
+    "docs/benchmark-results.json", "docs/benchmark.md", "docs/contract.md", "docs/report-v2.schema.json", "docs/verification.md",
+    "docs/design/benchmark-pi-1.4.0.json", "docs/design/benchmark-pi-1.4.0.md", "docs/design/verification-pi-1.4.0.md",
+    "README.md", "LICENSE"
+  ],
   "scripts": {
     "build": "node scripts/build-viewer.js && node scripts/build-schema.js",
     "check": "node scripts/check.js",

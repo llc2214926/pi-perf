@@ -103,7 +103,7 @@ export async function analyze(path,out) {
   const summary=['# Pi performance recording','',`Report: ${report.reportId}`,`Complete under declared retention: ${report.capture.complete}`,`Dropped events: ${report.capture.droppedEvents??'unknown'}`,'','## Findings',...report.findings.flatMap(f=>[f.summary,f.limitations,f.nextStep,'']),'## Limits','No input-ready measurement. CPU profile is main-isolate sampling, not exact CPU time. Wall time includes waits. No automatic replay or changes.','Raw artifacts may contain private paths/function names; review before sharing.',''].join('\n');
   const trace={traceEvents:report.spans.map(s=>({name:cleanText(s.name),cat:s.category,ph:'X',pid:1,tid:1,ts:s.startMs*1000,dur:(s.endMs-s.startMs)*1000,args:{sourceId:s.sourceId,startKnown:s.startKnown,endKnown:s.endKnown,outcome:s.outcome}}))};
   const inventory={};
-  for(const [name,data] of [['report.json',json+'\n'],['summary.md',summary],['trace.json',JSON.stringify(trace)+'\n']])inventory[name]=await publish(output,name,data);
+  for(const [name,data] of [['report.json',json],['summary.md',summary],['trace.json',JSON.stringify(trace)+'\n']])inventory[name]=await publish(output,name,data);
   await publish(output,'analysis-manifest.json',JSON.stringify({reportId:report.reportId,files:inventory}));
   return {output,reportId:report.reportId,complete:report.capture.complete};
 }

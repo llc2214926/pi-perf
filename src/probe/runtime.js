@@ -9,7 +9,8 @@ import { startProfiler } from './profiler.js';
 const quantile=(hist,max)=>{const count=hist.reduce((a,b)=>a+b,0);if(!count)return null;let n=0;for(let i=0;i<hist.length;i++){n+=hist[i];if(n>=Math.ceil(count*.95))return Math.min(max,i===0?0:.001*1.2**(i-1));}return max;};
 export async function createProbe(cfg,origin) {
   let generation=1,current=null,state='ready',request=null,requestTimer,disconnected=false,profilerBroken=false;
-  let registry=new WeakMap(),registered=0;
+  const registry=new WeakMap(),knownExtensions=new Set();
+  let registered=0,requestSeq=0;
   const now=()=>performance.now()-origin;
   const send=(type,data={},captureId=current?.id??null,requestId=null,gen=current?.generation??generation)=>{
     if(!process.connected)return false;
@@ -23,7 +24,9 @@ export async function createProbe(cfg,origin) {
     if(c.sources.size>=LIMITS.sources){c.overflow++;return null;}
     const id=`s${c.sources.size+1}`;
     if(!append({kind:'source',sourceId:id,sourceKind:kind,name:cleanText(name),location:cleanText(path,480),generation:c.generation,method,status}))return null;
-    c.sources.set(key,id);return id;
+    c.sources.set(key,id);
+    if(cfg.cpu&&kind==='extension'&&status==='valid'&&name===path&&path!==cfg.bridge&&knownExtensions.size<LIMITS.sources)knownExtensions.add(path);
+    return id;
   }
   function begin(path,category,name,options={}) {
     const c=current;if(!c||state!=='recording'||path===cfg.bridge)return null;
@@ -49,12 +52,14 @@ export async function createProbe(cfg,origin) {
   async function start(id,durationMs,cpu,requestId=null) {
     if(state!=='ready'||disconnected){send('rejected',{reason:'not-ready'},id,requestId);return;}
     const root=await directory(join(cfg.output,id));
-    if(state!=='ready'||disconnected)return;
+    if(state!=='ready'||disconnected||(requestId!==null&&request?.id!==requestId))return;
+    if(requestId!==null)clearRequest();
     state='recording';const c={id,generation,startMs:now(),sources:new Map(),active:new Map(),groups:new Map(),spanSeq:0,overflow:0,omitted:0,details:0,originalDetails:0,profiler:null,profile:'disabled',stopPromise:null};current=c;
     c.buffer=new CreditBuffer((type,data)=>send(type,data,c.id,null,c.generation),()=>{void stop('ack-timeout');});
     c.metrics=startMetrics(origin,record=>c.buffer.append(record));
     append({kind:'capability',id:'metrics',method:'perf_hooks + process.cpuUsage/RSS',atMs:c.metrics.startMs});
     send('started',{atMs:c.startMs},id,requestId);
+    if(cpu)for(const path of knownExtensions)source(path,'extension',path,'earlier observed boundary in this session');
     c.timer=setTimeout(()=>{void stop('duration');},durationMs);c.timer.unref();
     if(cpu&&!profilerBroken){c.profilerStarting=startProfiler(origin,root).then(p=>{c.profiler=p;append({kind:'capability',id:'cpu',method:'inspector.Session; 10000us; main isolate',atMs:p.startMs});}).catch(()=>{c.profile='failed';quality('cpu-unavailable','CPU profiler could not start (conflict or unsupported runtime)');});await c.profilerStarting;}
     if(cpu&&profilerBroken){c.profile='failed';quality('cpu-unavailable','Previous profiler stop failed; restart the diagnostic session');}
@@ -74,14 +79,20 @@ export async function createProbe(cfg,origin) {
     })().catch(()=>{c.buffer.close();state='degraded';});
     return c.stopPromise;
   }
-  function disconnect(){if(disconnected)return;disconnected=true;clearTimeout(requestTimer);request=null;void stop('ipc-disconnected');}
+  function clearRequest(cancel=false) {
+    const previous=request;request=null;clearTimeout(requestTimer);
+    if(cancel&&previous)send('cancel-start',{},null,previous.id,previous.generation);
+  }
+  function disconnect(){if(disconnected)return;disconnected=true;clearRequest();void stop('ipc-disconnected');}
   const onMessage=input=>{
     let m;try{m=validateMessage(input);}catch{return;}
     if(m.runId!==cfg.runId)return;
     if(m.type==='ack'&&m.captureId===current?.id&&m.generation===current.generation)current.buffer.ack(m.lastSeq);
     else if(m.type==='stop'&&m.captureId===current?.id&&m.generation===current.generation)void stop(m.reason);
-    else if(m.type==='start'&&request&&m.requestId===request&&m.generation===generation){clearTimeout(requestTimer);request=null;void start(m.captureId,m.durationMs,m.cpu,m.requestId).catch(()=>{state='degraded';});}
-    else if(m.type==='rejected'&&m.requestId===request){clearTimeout(requestTimer);request=null;}
+    else if(request&&m.requestId===request.id&&m.generation===request.generation){
+      if(m.type==='start')void start(m.captureId,m.durationMs,m.cpu,m.requestId).catch(()=>{if(request?.id===m.requestId)clearRequest(true);});
+      else if(m.type==='rejected')clearRequest();
+    }
   };
   process.on('message',onMessage);process.on('disconnect',disconnect);process.channel?.unref();
   process.once('beforeExit',()=>{void stop('natural-exit');});
@@ -113,9 +124,9 @@ export async function createProbe(cfg,origin) {
     marker:guard(name=>append({kind:'marker',name:cleanText(name),atMs:now()})),
     status:()=>`${state}; generation=${generation}; capture=${current?.id??'none'}${profilerBroken?'; CPU unavailable':''}`,
     isRecording:()=>state==='recording',generation:()=>generation,captureId:()=>current?.id??null,stop,
-    requestStart(){if(state!=='ready'||request||disconnected)return false;request=`req-${Date.now()}`;send('request-start',{},null,request,generation);requestTimer=setTimeout(()=>{request=null;},5000);requestTimer.unref();return true;},
-    // Session switches retain the same handlers. Weak owners survive epochs; the lifetime registration cap still applies.
-    async invalidate(){await stop('runtime-replaced');generation++;},
+    requestStart(){if(state!=='ready'||request||disconnected)return false;request={id:`req-${++requestSeq}`,generation};requestTimer=setTimeout(()=>clearRequest(true),5000);requestTimer.unref();send('request-start',{},null,request.id,generation);return true;},
+    // Keep weak callback identities, but do not attribute CPU to paths from the old session.
+    async invalidate(){clearRequest(true);await stop('runtime-replaced');knownExtensions.clear();generation++;},
   };
   send('hello',{pid:process.pid,runtime:process.version,origin},null,null,generation);
   await start(cfg.captureId,cfg.durationMs,cfg.cpu);

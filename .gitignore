@@ -10,5 +10,15 @@ verification/
 **/*.spec.*
 **/__tests__/
 **/__fixtures__/
-/docs
+/docs/*
+!/docs/benchmark-results.json
+!/docs/benchmark.md
+!/docs/contract.md
+!/docs/report-v2.schema.json
+!/docs/verification.md
+!/docs/design/
+/docs/design/*
+!/docs/design/benchmark-pi-1.4.0.json
+!/docs/design/benchmark-pi-1.4.0.md
+!/docs/design/verification-pi-1.4.0.md
 /.pi

@@ -5,9 +5,12 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { assert } from './report.js';
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+export async function resolveNewDirectory(path) {
+  const absolute=resolve(path);
+  return join(await realpath(dirname(absolute)),basename(absolute));
+}
 export async function privateDirectory(path) {
-  const parent = await realpath(dirname(resolve(path)));
-  const target = join(parent,basename(resolve(path)));
+  const target=await resolveNewDirectory(path);
   await mkdir(target,{mode:0o700});
   return target;
 }

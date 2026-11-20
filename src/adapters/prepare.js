@@ -1,8 +1,8 @@
 import { parse } from 'acorn';
 import { cp, readFile, writeFile, readdir, lstat, readlink } from 'node:fs/promises';
-import { dirname, join, resolve, relative, isAbsolute } from 'node:path';
+import { dirname, join, relative, isAbsolute, resolve } from 'node:path';
 import { assert } from '../report.js';
-import { digest, privateDirectory, publish } from '../files.js';
+import { digest, privateDirectory, publish, resolveNewDirectory } from '../files.js';
 import { ADAPTER, BUILDS, inspectTarget } from './capabilities.js';
 
 // This is deliberately a hash-locked adapter, not a general JavaScript rewriter.
@@ -132,11 +132,11 @@ export async function prepare(target, out) {
   assert(profile&&target.bundleFile===profile.bundleFile,'Target build profile mismatch');
   const modules = dirname(dirname(target.root));
   assert(modules.endsWith('/node_modules'), 'Prepare requires an ordinary node_modules installation');
-  const outputPath = resolve(out), rel = relative(modules, outputPath);
+  const outputPath = await resolveNewDirectory(out), rel = relative(modules, outputPath);
   assert(rel === '..' || rel.startsWith('../'), 'Output must be outside the source dependency tree');
   const original = await readFile(join(target.root, profile.bundleFile), 'utf8'), patched = instrument(original);
   await checkTree(modules);
-  const output = await privateDirectory(out), destination = join(output, 'node_modules');
+  const output = await privateDirectory(outputPath), destination = join(output, 'node_modules');
   // Copy, never hard-link: the installed Pi and its dependencies remain untouched.
   await cp(modules, destination, { recursive: true, force: false, errorOnExist: true, verbatimSymlinks: true });
   const root = join(destination, relative(modules, target.root)), bundle = join(root, profile.bundleFile);

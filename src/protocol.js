@@ -24,7 +24,7 @@ const types={
   batch:{firstSeq:I,lastSeq:I,records:array({},LIMITS.batchRecords)},
   ack:{lastSeq:I},
   finished:{finalSeq:I,endMs:N,dropped:I,omitted:I,details:I,profile:['saved','disabled','failed'],reason:T},
-  'request-start':{}, start:{durationMs:N,cpu:B}, stop:{reason:T}, rejected:{reason:T}
+  'request-start':{}, 'cancel-start':{}, start:{durationMs:N,cpu:B}, stop:{reason:T}, rejected:{reason:T}
 };
 export function validateMessage(input) {
   assert(input && Object.hasOwn(types,input.type),'unknown wire message');
@@ -32,9 +32,9 @@ export function validateMessage(input) {
   assert(Buffer.byteLength(JSON.stringify(input)) <= LIMITS.frameBytes,'IPC frame too large');
   const out=shape(input,{wireVersion:[1],runId:ID,captureId:nullable(ID),generation:I,requestId:nullable(ID),type:[input.type],...types[input.type]},'message');
   assert(out.generation>=1,'invalid generation');
-  if(!['hello','request-start','rejected'].includes(out.type))assert(out.captureId!==null,'missing captureId');
-  if(['hello','request-start'].includes(out.type))assert(out.captureId===null,'session message cannot name a capture');
-  if(['request-start','start','rejected'].includes(out.type))assert(out.requestId!==null,'missing requestId');
+  if(!['hello','request-start','cancel-start','rejected'].includes(out.type))assert(out.captureId!==null,'missing captureId');
+  if(['hello','request-start','cancel-start'].includes(out.type))assert(out.captureId===null,'session message cannot name a capture');
+  if(['request-start','cancel-start','start','rejected'].includes(out.type))assert(out.requestId!==null,'missing requestId');
   if(out.type==='start')assert(out.durationMs>0 && out.durationMs<=LIMITS.durationMs,'invalid duration');
   if(out.type==='batch') {
     out.records=input.records.map(validateRecord);
