@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 固定发行 Pi 1.5.0 | 原版/隔离构建匹配 | 已做无 TTY 受控验证，仍需 `--experimental` 和真实 TTY |
 | 固定发行 Pi 1.5.2 | 原版/隔离构建匹配 | 同上；当前默认终端验收目标 |
+| 固定发行 Pi 1.6.0 | 原版/隔离构建匹配 | 已做无 TTY 受控接入与边界等价验证；仍需 `--experimental` 和真实 TTY，未做开销准入 |
 | 其他 1.5.0+ 版本/未知 hash | 可只读检查 | 尚未验证，拒绝放行，不凭版本大小推测兼容 |
 | Pi 1.4.x 及以下 | 显示不在目标范围；旧诊断构建也被拒绝 | 不再支持，创建录制目录前拒绝 |
 | 预发行、原生 binary、shell launcher、旁路 unbundled CLI | 不承诺支持 | 拒绝对应入口 |
@@ -22,17 +23,27 @@
 
 `e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774`
 
-| 字段 | Pi 1.5.0 | Pi 1.5.2 |
-| --- | --- | --- |
-| 适配器 | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` |
-| 主 bundle | `dist/bundle/chunks/chunk-44DLKSKE.js` | `dist/bundle/chunks/chunk-VEJDBY3O.js` |
-| runtime SHA-256 | `74a9d5d094ebe3209a1db904f84ec05b59ed0fa202346ec3762ee3162170baa9` | `8fdd4161be64f4aadb8bec47ae77b56dcbeab288da6e55dcab3e0243e50f80fc` |
-| 原 bundle SHA-256 | `e52d27d064df05fe8ec15f05db07d7c895051597551a0d62b2fe77208d88e942` | `effbbd5d6247983dc11c7ae5796eb24bda88f9ebf78c707d3f92ca73cbb8b51e` |
-| 插桩 bundle SHA-256 | `0fb4582a37c3c27903c884ddc52a3e30d30b954d258139b4673a92a319b20549` | `e164a52dc323b0f66fce9cb2643a64fdfb95050355a5267c7d98c4586fe4011e` |
+| 字段 | Pi 1.5.0 | Pi 1.5.2 | Pi 1.6.0 |
+| --- | --- | --- | --- |
+| 适配器 | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` |
+| 主 bundle | `dist/bundle/chunks/chunk-44DLKSKE.js` | `dist/bundle/chunks/chunk-VEJDBY3O.js` | `dist/bundle/chunks/chunk-KSDI5FD4.js` |
+| runtime SHA-256 | `74a9d5d094ebe3209a1db904f84ec05b59ed0fa202346ec3762ee3162170baa9` | `8fdd4161be64f4aadb8bec47ae77b56dcbeab288da6e55dcab3e0243e50f80fc` | `f21d61c909b0398f3b153f68044d7e6125bc9eea73bb26128e16f7b77245667b` |
+| 原 bundle SHA-256 | `e52d27d064df05fe8ec15f05db07d7c895051597551a0d62b2fe77208d88e942` | `effbbd5d6247983dc11c7ae5796eb24bda88f9ebf78c707d3f92ca73cbb8b51e` | `5558c943edf1c00ca788788bc6b041d6a70a50ae7e646be2192ad399f1df7e34` |
+| 插桩 bundle SHA-256 | `0fb4582a37c3c27903c884ddc52a3e30d30b954d258139b4673a92a319b20549` | `e164a52dc323b0f66fce9cb2643a64fdfb95050355a5267c7d98c4586fe4011e` | `1faf3fca956ace9fe517f41e0f25c80cb8666165ec4748f05a672c898124a8ee` |
 
 构建清单同时记录 piVersion、bundleFile、adapter 与前后 hash；不能通过自行改 manifest 的 hash/版本绕过实际代码匹配。`prepare` 复制完整 node_modules，不硬链接原树，拒绝外部/绝对依赖 symlink。此机制不认证整个依赖树，也不是对同进程恶意扩展的沙箱。
 
-## 逐版证据
+## Pi 1.6.0 追加验证（2026-11-22）
+
+环境为 macOS arm64 / Node v24.22.3；宿主 SDK、TUI、AI、core 和实际 CLI 的版本均断言为 1.6.0。原版此前因未列入 hash 白名单而拒绝 prepare/record；本次只新增该固定发行 profile，未改插桩模板、旧构建 hash、最低版本或默认启用策略。
+
+- 原有 AST 适配模板在实际 1.6.0 bundle 仍匹配全部既定计数；保留旧适配器 ID，最终输出 hash 单独锁定，不凭计数放行未知构建。
+- 抽取实际原版/插桩后方法，104 个 await/dispatcher/loader/command/tool 等价案例、6 个快捷键案例、16 个 renderer 案例全部通过，共 126 项；比较返回/异常身份、this、参数、微任务及拒绝报告。
+- 实际 `prepare` 复制完整依赖树到独立日期目录，原安装保持不变。B0、Boff、公共 light/CPU、边界 light/CPU 共 6 次真正 bundle 受控启动通过；关闭时没有探针，四次录制报告完整，CPU 有样本，边界版确实记录 import/factory/hook/command，公共版不冒充这些覆盖。
+- 脚本和完整结果在工作目录 `auto-work/2026-11/22/pi-1.6-compat/`：`prepare-perf-check.mjs`、`perf-verification/target.json`、各等价脚本日志、`perf-verification/.local/verification/pi15/integration-result.json`。其中 `pi15` 是复用测试目录名，不代表验证使用旧宿主。
+- 这些接入验证使用隔离 agent、无 TTY 和本地命令夹具，不请求远程模型。后台 PTY 探测返回 `out of pty devices`，因此没有伪造 isTTY 或宣称真实 TTY 验收；1.6.0 未做性能开销/作业控制/物理终端准入。下节 1.5.x 的既有性能数据不外推到 1.6.0。
+
+## 逐版证据（原 1.5.x 验证）
 
 本地证据统一在 `.local/verification/pi15/`，测试代码/辅助/mock/夹具不暂存、不提交、不打包。
 

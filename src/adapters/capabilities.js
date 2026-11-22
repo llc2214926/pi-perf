@@ -18,6 +18,12 @@ export const BUILDS = Object.freeze({
     bundleHash: 'effbbd5d6247983dc11c7ae5796eb24bda88f9ebf78c707d3f92ca73cbb8b51e',
     patchedHash: 'e164a52dc323b0f66fce9cb2643a64fdfb95050355a5267c7d98c4586fe4011e',
   }),
+  '1.6.0': Object.freeze({
+    bundleFile: 'dist/bundle/chunks/chunk-KSDI5FD4.js',
+    runtimeHash: 'f21d61c909b0398f3b153f68044d7e6125bc9eea73bb26128e16f7b77245667b',
+    bundleHash: '5558c943edf1c00ca788788bc6b041d6a70a50ae7e646be2192ad399f1df7e34',
+    patchedHash: '1faf3fca956ace9fe517f41e0f25c80cb8666165ec4748f05a672c898124a8ee',
+  }),
 });
 const read = (path,max=16777216) => readBounded(dirname(path),basename(path),max);
 async function optionalHash(path) {try{return digest(await read(path));}catch(error){if(error.code==='ENOENT')return null;throw error;}}
@@ -52,5 +58,5 @@ export async function inspectTarget(path) {
     assert(pinned&&build.adapter===ADAPTER&&build.piVersion===manifest.version&&build.bundleFile===bundleFile&&build.originalHash===profile.bundleHash&&build.patchedHash===profile.patchedHash&&bundleHash===profile.patchedHash,'Unsupported or changed diagnostic build (Pi >=1.5.0 required)');
   }catch(e){if(e.code!=='ENOENT')throw e;}
   const boundariesAvailable=!!build,publicAvailable=pinned&&(bundleHash===profile.bundleHash||boundariesAvailable);
-  return {entry,root,piVersion:manifest.version,minimumPiVersion:MIN_PI_VERSION,inSupportedRange,nodeVersion:process.version,platform:`${process.platform}-${process.arch}`,entryHash,runtimeHash,bundleFile,bundleHash,entryKind:build?'isolated-bundle':'bundled-node',adapter:build?ADAPTER:'public',boundariesAvailable,fullAvailable:false,canPrepare:pinned&&bundleHash===profile.bundleHash&&!build,publicAvailable,limitations:[...(!inSupportedRange?['Pi <1.5.0 和预发行版本不再支持']:!publicAvailable?['版本在目标范围内，但此构建未经验证；不会仅凭版本号放行']:[]),'仅固定入口/runtime/主 bundle 哈希；不认证整个依赖树或同进程扩展','静态匹配不等于本次运行的边界接入成功；报告以实际 capability 记录为准','event bus、markdown transformer、自定义 UI 工厂及任意回调未全覆盖','真实按键/首帧就绪未覆盖','CPU 只覆盖主 isolate','Pi 1.5.x 的真实 TTY / 作业控制与开销准入仍需验收'],build};
+  return {entry,root,piVersion:manifest.version,minimumPiVersion:MIN_PI_VERSION,inSupportedRange,nodeVersion:process.version,platform:`${process.platform}-${process.arch}`,entryHash,runtimeHash,bundleFile,bundleHash,entryKind:build?'isolated-bundle':'bundled-node',adapter:build?ADAPTER:'public',boundariesAvailable,fullAvailable:false,canPrepare:pinned&&bundleHash===profile.bundleHash&&!build,publicAvailable,limitations:[...(!inSupportedRange?['Pi <1.5.0 和预发行版本不再支持']:!publicAvailable?['版本在目标范围内，但此构建未经验证；不会仅凭版本号放行']:[]),'仅固定入口/runtime/主 bundle 哈希；不认证整个依赖树或同进程扩展','静态匹配不等于本次运行的边界接入成功；报告以实际 capability 记录为准','event bus、markdown transformer、自定义 UI 工厂及任意回调未全覆盖','真实按键/首帧就绪未覆盖','CPU 只覆盖主 isolate','真实 TTY / 作业控制与开销准入仍需验收'],build};
 }

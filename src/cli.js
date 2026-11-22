@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url';
 import { realpath } from 'node:fs/promises';
-import { inspectTarget, MIN_PI_VERSION } from './adapters/capabilities.js';
+import { inspectTarget, MIN_PI_VERSION, BUILDS } from './adapters/capabilities.js';
 import { assert } from './report.js';
 import { cleanText } from './files.js';
 
@@ -43,7 +43,7 @@ export function validatePiArgs(args) {
 }
 async function main(argv) {
   const o=parseArgs(argv);
-  if(o.command==='help'){console.log(`pi-perf (experimental, local only)\n\n  doctor --pi <Pi package or actual JS bin>\n  prepare --pi <Pi package or bin> --out <new isolated directory>\n  record --experimental --pi <Pi package or bin> --out <new directory> [--duration 30s] [--cpu] -- <Pi args>\n  analyze <capture directory> [--out <new report directory>]\n\nNo installation, autoload changes, browser launch, upload or tool replay.\nRecord requires terminal stdin/stdout. CPU sampling is opt-in and not compatible with another profiler.\nPi >=${MIN_PI_VERSION} only; verified builds: 1.5.0 and 1.5.2.\nPi 1.5.x TTY/job-control and overhead release gates remain unverified. See docs/verification.md.\nOpen viewer/dashboard.html manually and import report.json.`);return;}
+  if(o.command==='help'){console.log(`pi-perf (experimental, local only)\n\n  doctor --pi <Pi package or actual JS bin>\n  prepare --pi <Pi package or bin> --out <new isolated directory>\n  record --experimental --pi <Pi package or bin> --out <new directory> [--duration 30s] [--cpu] -- <Pi args>\n  analyze <capture directory> [--out <new report directory>]\n\nNo installation, autoload changes, browser launch, upload or tool replay.\nRecord requires terminal stdin/stdout. CPU sampling is opt-in and not compatible with another profiler.\nPi >=${MIN_PI_VERSION} only; verified builds: ${Object.keys(BUILDS).join(', ')}.\nTTY/job-control and overhead release gates remain unverified. See docs/verification.md.\nOpen viewer/dashboard.html manually and import report.json.`);return;}
   if(o.command==='analyze'){const {analyze}=await import('./analyze/aggregate.js');console.log(JSON.stringify(await analyze(o.path,o.out),null,2));return;}
   const target=await inspectTarget(o.pi);
   if(o.command==='doctor'){console.log(JSON.stringify(target,null,2));return;}
