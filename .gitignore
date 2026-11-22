@@ -22,3 +22,4 @@ verification/
 !/docs/design/benchmark-pi-1.4.0.md
 !/docs/design/verification-pi-1.4.0.md
 /.pi
+.DS_Store
