@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 固定发行 Pi 1.5.0 | 原版/隔离构建匹配 | 已做无 TTY 受控验证，仍需 `--experimental` 和真实 TTY |
 | 固定发行 Pi 1.5.2 | 原版/隔离构建匹配 | 同上；当前默认终端验收目标 |
-| 固定发行 Pi 1.6.0 | 原版/隔离构建匹配 | 已做无 TTY 受控接入与边界等价验证；仍需 `--experimental` 和真实 TTY，未做开销准入 |
+| 固定发行 Pi 1.6.0 / 1.6.1 | 原版/隔离构建匹配 | 已逐版做无 TTY 受控接入与边界等价验证；仍需 `--experimental` 和真实 TTY，未做开销准入 |
 | 其他 1.5.0+ 版本/未知 hash | 可只读检查 | 尚未验证，拒绝放行，不凭版本大小推测兼容 |
 | Pi 1.4.x 及以下 | 显示不在目标范围；旧诊断构建也被拒绝 | 不再支持，创建录制目录前拒绝 |
 | 预发行、原生 binary、shell launcher、旁路 unbundled CLI | 不承诺支持 | 拒绝对应入口 |
@@ -23,13 +23,13 @@
 
 `e79626f2dd6f94aa45d30f3fa63cd84319a6eefcd150b353cfaf274366926774`
 
-| 字段 | Pi 1.5.0 | Pi 1.5.2 | Pi 1.6.0 |
-| --- | --- | --- | --- |
-| 适配器 | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` |
-| 主 bundle | `dist/bundle/chunks/chunk-44DLKSKE.js` | `dist/bundle/chunks/chunk-VEJDBY3O.js` | `dist/bundle/chunks/chunk-KSDI5FD4.js` |
-| runtime SHA-256 | `74a9d5d094ebe3209a1db904f84ec05b59ed0fa202346ec3762ee3162170baa9` | `8fdd4161be64f4aadb8bec47ae77b56dcbeab288da6e55dcab3e0243e50f80fc` | `f21d61c909b0398f3b153f68044d7e6125bc9eea73bb26128e16f7b77245667b` |
-| 原 bundle SHA-256 | `e52d27d064df05fe8ec15f05db07d7c895051597551a0d62b2fe77208d88e942` | `effbbd5d6247983dc11c7ae5796eb24bda88f9ebf78c707d3f92ca73cbb8b51e` | `5558c943edf1c00ca788788bc6b041d6a70a50ae7e646be2192ad399f1df7e34` |
-| 插桩 bundle SHA-256 | `0fb4582a37c3c27903c884ddc52a3e30d30b954d258139b4673a92a319b20549` | `e164a52dc323b0f66fce9cb2643a64fdfb95050355a5267c7d98c4586fe4011e` | `1faf3fca956ace9fe517f41e0f25c80cb8666165ec4748f05a672c898124a8ee` |
+| 字段 | Pi 1.5.0 | Pi 1.5.2 | Pi 1.6.0 | Pi 1.6.1 |
+| --- | --- | --- | --- | --- |
+| 适配器 | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` | `pi-1.5-bundle.1` |
+| 主 bundle | `dist/bundle/chunks/chunk-44DLKSKE.js` | `dist/bundle/chunks/chunk-VEJDBY3O.js` | `dist/bundle/chunks/chunk-KSDI5FD4.js` | `dist/bundle/chunks/chunk-ORY5MLDF.js` |
+| runtime SHA-256 | `74a9d5d094ebe3209a1db904f84ec05b59ed0fa202346ec3762ee3162170baa9` | `8fdd4161be64f4aadb8bec47ae77b56dcbeab288da6e55dcab3e0243e50f80fc` | `f21d61c909b0398f3b153f68044d7e6125bc9eea73bb26128e16f7b77245667b` | `0a95531f552d2bed286a8731517bd05b4c3d0c85849b089f21bb7508e09d7c1d` |
+| 原 bundle SHA-256 | `e52d27d064df05fe8ec15f05db07d7c895051597551a0d62b2fe77208d88e942` | `effbbd5d6247983dc11c7ae5796eb24bda88f9ebf78c707d3f92ca73cbb8b51e` | `5558c943edf1c00ca788788bc6b041d6a70a50ae7e646be2192ad399f1df7e34` | `969756eea20f331cfde2aed70ecd1deb4c78df5ac678715180d0ce4a5d65093e` |
+| 插桩 bundle SHA-256 | `0fb4582a37c3c27903c884ddc52a3e30d30b954d258139b4673a92a319b20549` | `e164a52dc323b0f66fce9cb2643a64fdfb95050355a5267c7d98c4586fe4011e` | `1faf3fca956ace9fe517f41e0f25c80cb8666165ec4748f05a672c898124a8ee` | `84d1c8043a821e93a203123bc4077fdd2a5336e0ec5f166210d13f8da93e564f` |
 
 构建清单同时记录 piVersion、bundleFile、adapter 与前后 hash；不能通过自行改 manifest 的 hash/版本绕过实际代码匹配。`prepare` 复制完整 node_modules，不硬链接原树，拒绝外部/绝对依赖 symlink。此机制不认证整个依赖树，也不是对同进程恶意扩展的沙箱。
 
@@ -42,6 +42,16 @@
 - 实际 `prepare` 复制完整依赖树到独立日期目录，原安装保持不变。B0、Boff、公共 light/CPU、边界 light/CPU 共 6 次真正 bundle 受控启动通过；关闭时没有探针，四次录制报告完整，CPU 有样本，边界版确实记录 import/factory/hook/command，公共版不冒充这些覆盖。
 - 脚本和完整结果在工作目录 `auto-work/2026-11/22/pi-1.6-compat/`：`prepare-perf-check.mjs`、`perf-verification/target.json`、各等价脚本日志、`perf-verification/.local/verification/pi15/integration-result.json`。其中 `pi15` 是复用测试目录名，不代表验证使用旧宿主。
 - 这些接入验证使用隔离 agent、无 TTY 和本地命令夹具，不请求远程模型。后台 PTY 探测返回 `out of pty devices`，因此没有伪造 isTTY 或宣称真实 TTY 验收；1.6.0 未做性能开销/作业控制/物理终端准入。下节 1.5.x 的既有性能数据不外推到 1.6.0。
+
+## Pi 1.6.1 追加验证（2026-11-26）
+
+环境为 macOS arm64 / Node v24.22.3；验证使用精确安装的官方 1.6.1 npm 包。只新增该固定构建 profile，原插桩模板、适配器 ID、旧 hash 和最低版本保持不变。
+
+- 全部既定 AST 命中计数匹配；固定入口、runtime、主 bundle 和插桩产物 hash。
+- 从真实原版/插桩 bundle 抽取方法，104 个 await/dispatcher/loader/command/tool、6 个快捷键和 16 个 renderer 等价案例通过，共 126 项。
+- 完整依赖树复制到独立目录后，B0、Boff、公共 light/CPU、边界 light/CPU 共 6 次受控启动通过；四次录制报告完整，CPU 有样本，边界版实际覆盖 import/factory/hook/command，公共版不冒充边界覆盖。
+- 未来/预发行/旧版本、改动后的入口/runtime/bundle 均不获放行，伪造构建清单不能绕过 hash；原安装 bundle 不变。
+- 脚本与结果位于 `auto-work/2026-11/26/pi-1.6.1-compat-fixes/` 的 `verify-perf.mjs`、`perf-results.json` 和 `perf-verification/`。受控运行无 TTY、无模型请求；没有宣称真实终端、作业控制或性能开销准入通过。
 
 ## 逐版证据（原 1.5.x 验证）
 
@@ -88,7 +98,7 @@
 3. **同时合计 RSS、大 profile 停止峰值、真实工具取消/终端渲染**：仍需专项验证，不称 CPU 低干扰或全量回调覆盖。
 4. **其他 1.5.0+ 构建**：必须新增审阅、指纹和证据后才放行，不能用版本号范围替代验证。
 
-因此支持范围是上面两份构建的**实验诊断兼容性**，不是全平台/未来版本保证或发布准入通过。
+因此支持范围是上列已验证固定构建的**实验诊断兼容性**，不是全平台/未来版本保证或发布准入通过。
 
 ## 终端自验与回退
 

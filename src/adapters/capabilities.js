@@ -24,6 +24,12 @@ export const BUILDS = Object.freeze({
     bundleHash: '5558c943edf1c00ca788788bc6b041d6a70a50ae7e646be2192ad399f1df7e34',
     patchedHash: '1faf3fca956ace9fe517f41e0f25c80cb8666165ec4748f05a672c898124a8ee',
   }),
+  '1.6.1': Object.freeze({
+    bundleFile: 'dist/bundle/chunks/chunk-ORY5MLDF.js',
+    runtimeHash: '0a95531f552d2bed286a8731517bd05b4c3d0c85849b089f21bb7508e09d7c1d',
+    bundleHash: '969756eea20f331cfde2aed70ecd1deb4c78df5ac678715180d0ce4a5d65093e',
+    patchedHash: '84d1c8043a821e93a203123bc4077fdd2a5336e0ec5f166210d13f8da93e564f',
+  }),
 });
 const read = (path,max=16777216) => readBounded(dirname(path),basename(path),max);
 async function optionalHash(path) {try{return digest(await read(path));}catch(error){if(error.code==='ENOENT')return null;throw error;}}
