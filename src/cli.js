@@ -27,7 +27,7 @@ export function parseArgs(argv) {
 export function validatePiArgs(args) {
   const forbidden=new Set(['-p','--print','--export','-h','--help','-v','--version','--list-models']);
   const commands=new Set(['install','remove','uninstall','update','list','config','auth','mcp']);
-  const values=new Set(['--provider','--model','--api-key','--thinking','--models','--session','--session-id','--session-dir','--fork','-n','--name','-t','--tools','-xt','--exclude-tools','-e','--extension','--skill','--prompt-template','--theme','--use-theme','--system-prompt','--append-system-prompt','--tui-mode']);
+  const values=new Set(['--provider','--model','--api-key','--thinking','--models','--agent-dir','--session','--session-id','--session-dir','--fork','-n','--name','-t','--tools','-xt','--exclude-tools','-e','--extension','--skill','--prompt-template','--theme','--use-theme','--system-prompt','--append-system-prompt','--tui-mode']);
   const booleanCore=new Set(['--continue','--resume','--no-session','--no-tools','--no-builtin-tools','--no-extensions','--no-mcp','--no-skills','--no-prompt-templates','--no-themes','--no-context-files','--verbose','--approve','--no-approve','--offline']);
   for(let i=0;i<args.length;i++) {
     const a=args[i];if(a==='--')break;
@@ -47,8 +47,8 @@ async function main(argv) {
   if(o.command==='analyze'){const {analyze}=await import('./analyze/aggregate.js');console.log(JSON.stringify(await analyze(o.path,o.out),null,2));return;}
   const target=await inspectTarget(o.pi);
   if(o.command==='doctor'){console.log(JSON.stringify(target,null,2));return;}
+  assert(target.inSupportedRange,`Pi >=${MIN_PI_VERSION} (stable) required`);
   if(o.command==='prepare'){const {prepare}=await import('./adapters/prepare.js');console.log(JSON.stringify(await prepare(target,o.out),null,2));return;}
-  assert(target.inSupportedRange,`Pi >=${MIN_PI_VERSION} required; Pi 1.4.x is no longer supported`);
   assert(target.publicAvailable,'This Pi build has not been verified; run doctor and check docs/verification.md');
   assert(o.experimental,'record is experimental: pass --experimental after reviewing docs/verification.md');
   validatePiArgs(o.args);

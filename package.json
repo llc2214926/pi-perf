@@ -1,7 +1,7 @@
 {
   "name": "pi-perf",
   "version": "0.2.0-experimental.1",
-  "description": "Opt-in local performance recordings for Pi >=1.5.0, with an offline report viewer",
+  "description": "Opt-in local performance recordings for Pi >=1.7.0, with an offline report viewer",
   "type": "module",
   "bin": { "pi-perf": "src/cli.js" },
   "engines": { "node": ">=22.19.0" },

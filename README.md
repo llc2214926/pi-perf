@@ -3,7 +3,7 @@
 显式启用、只在本机工作的 Pi 性能诊断原型：短窗口采集 → 聚合 JSON → 离线 HTML。普通 `pi` 不加载本工具。
 
 > **当前是实验版本，不是已验收的交互诊断入口。**
-> 兼容目标为 **Pi ≥1.5.0，已移除 1.4.x 的录制/构建支持**。已验证 1.5.0、1.5.2、1.6.0、1.6.1 固定 bundle 的无 TTY 受控接入与边界等价；真实 TTY/作业控制尚未验收，1.5.x 的启动与高频 CPU 开销准入失败，1.6.0 / 1.6.1 未做开销准入。旧版基准不外推到新版本。详见 [验证与限制](docs/verification.md)、[基准状态](docs/benchmark.md)。没有发布到 npm，也没有安装或启用到日常 Pi。
+> 录制和插桩要求 **Pi 1.7.0 或更新的正式版**，且必须匹配已验证的 npm JS 构建指纹。目前已验证官方 **1.7.0**。录制仍需真实终端和 `--experimental`；其他 npm JS 构建仅能用 `doctor` 检查。详见[兼容性与限制](docs/verification.md)。
 
 ## 能回答什么
 
@@ -16,7 +16,7 @@
 
 ## 本地使用
 
-要求 Node ≥22.19.0；**实测为 macOS arm64 / Node 24.22.2、24.22.3 / Pi 1.5.0、1.5.2、1.6.0、1.6.1 的固定 JS bundle**。最低版本门槛不等于自动支持所有未来版本：其他 1.5.0+ 构建须先验证，当前只允许只读 doctor，不放行录制或插桩。预发行版、原生二进制、shell launcher、另一份 unbundled CLI 也不在支持范围。
+要求 Node ≥22.19.0。请把已安装的 Pi npm 包目录或其实际 JavaScript 入口交给 `--pi`，不要传外层 shell 启动器。原生二进制和未经验证的构建不支持录制。
 
 仓库已有依赖后：
 
@@ -31,7 +31,7 @@ node src/cli.js doctor --pi /path/to/node_modules/@earendil-works/pi-coding-agen
 
 ### 离线报告（现在可独立使用）
 
-手动打开 `viewer/dashboard.html`，导入 ≤1 MiB 的 `report.json`。支持旧 v1 示例和真实 v2；历史 1.4.0 报告仍可离线读取，这不表示支持启动 1.4.0。不自动读取相邻文件，不联网、不上传、不持久化。错误导入保留上一个报告。
+手动打开 `viewer/dashboard.html`，导入 ≤1 MiB 的 `report.json`。支持旧 v1 示例和真实 v2；旧 Pi 生成的报告仍可离线读取，但不能再用旧宿主录制。不自动读取相邻文件，不联网、不上传、不持久化。错误导入保留上一个报告。
 
 ```sh
 node src/cli.js analyze /path/to/run/capture-id --out /path/to/new-report-directory
@@ -93,7 +93,7 @@ run/capture-id/
 ## 工程资料
 
 - [验证、能力矩阵与未通过门槛](docs/verification.md)
-- [基准状态与旧版历史方法](docs/benchmark.md) / [新目标开销状态](docs/benchmark-results.json) / [历史 1.4.0 数值](docs/design/benchmark-pi-1.4.0.json)
+- [历史性能基准](docs/benchmark.md) / [历史基准数据](docs/benchmark-results.json) / [历史 1.4.0 数值](docs/design/benchmark-pi-1.4.0.json)
 - [报告/传输契约](docs/contract.md) / [v2 schema](docs/report-v2.schema.json)
 - `docs/design/` 是实施前设计档案，不是当前能力清单。
 

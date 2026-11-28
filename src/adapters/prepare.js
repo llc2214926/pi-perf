@@ -3,12 +3,12 @@ import { cp, readFile, writeFile, readdir, lstat, readlink } from 'node:fs/promi
 import { dirname, join, relative, isAbsolute, resolve } from 'node:path';
 import { assert } from '../report.js';
 import { digest, privateDirectory, publish, resolveNewDirectory } from '../files.js';
-import { ADAPTER, BUILDS, inspectTarget } from './capabilities.js';
+import { ADAPTER, BUILDS, inspectTarget, MIN_PI_VERSION } from './capabilities.js';
 
 // This is deliberately a hash-locked adapter, not a general JavaScript rewriter.
 export function instrument(source) {
   const hash=digest(source),profile=Object.values(BUILDS).find(p=>p.bundleHash===hash);
-  assert(profile, 'Unsupported bundle hash; only pinned Pi >=1.5.0 builds can be instrumented');
+  assert(profile, `Unsupported bundle hash; only verified Pi >=${MIN_PI_VERSION} builds can be instrumented`);
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
   const edits = [], counts = {}, text = n => source.slice(n.start, n.end);
   const add = (node, replacement, kind) => { edits.push({ start: node.start, end: node.end, replacement }); counts[kind] = (counts[kind] ?? 0) + 1; };
@@ -73,7 +73,7 @@ export function instrument(source) {
         }
       }
       if (callee === 'wrapToolDefinition' && inFunction(parents, 'wrapRegisteredTool')) add(n, `__piPerf.inherit(${text(n)},registeredTool.definition)`, 'tool-owner');
-      if (['this.customRenderer', 'this.renderer', 'callRenderer', 'resultRenderer', 'toolDef.renderCall', 'toolDef.renderResult', 'resolvers[index3]', 'resolvers[index]'].includes(callee)) {
+      if (['this.customRenderer', 'this.renderer', 'callRenderer', 'resultRenderer', 'toolDef.renderCall', 'toolDef.renderResult', 'resolvers[index]'].includes(callee)) {
         // this.renderer is shared by unrelated libraries. Only the custom-entry invocation is in scope.
         if (callee !== 'this.renderer' || text(n.arguments[0]) === 'this.entry') sync(n, callee.startsWith('toolDef.') ? 'toolDef' : null, 'renderer-call');
       }
@@ -109,6 +109,7 @@ export function instrument(source) {
   let patched = '', at = 0;
   for (const e of edits) { patched += source.slice(at, e.start) + e.replacement; at = e.end; }
   patched += source.slice(at);
+  // 保留已生成的 Pi 1.7.0 隔离构建字节；旧标记名不是宿主兼容承诺。
   const facade = 'const __piPerf=globalThis[Symbol.for("pi-perf.probe.v1")]??{begin(){},beginCall(){},end(){},register(v){return v},inherit(v){return v},call(fn,self,args){return Reflect.apply(fn,self,args)},capability(){}};__piPerf.capability("boundaries","hash-locked Pi 1.5.x adapter; shortcut uses one native Promise reaction");\n';
   patched = facade + patched;
   parse(patched, { ecmaVersion: 'latest', sourceType: 'module' });
@@ -127,7 +128,7 @@ async function checkTree(root, current = root) {
   }
 }
 export async function prepare(target, out) {
-  assert(target.canPrepare && !target.build, 'Only verified original Pi >=1.5.0 builds can be prepared');
+  assert(target.canPrepare && !target.build, `Only verified original Pi >=${MIN_PI_VERSION} builds can be prepared`);
   const profile=BUILDS[target.piVersion];
   assert(profile&&target.bundleFile===profile.bundleFile,'Target build profile mismatch');
   const modules = dirname(dirname(target.root));
